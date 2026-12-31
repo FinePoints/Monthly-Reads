@@ -15,7 +15,10 @@
     items: [], // Array of { image, title, rating, spice }
   };
 
-  let state = loadDraft() || structuredClone(DEFAULT_STATE);
+  let state = structuredClone(DEFAULT_STATE);
+  let draftStorage;
+  let lastDraftSave = 0;
+  let draftSaveFailed = false;
   let selectedSlot = 0;
   let swapSourceSlot = null;
   let adjustSlotsMode = false;
@@ -40,21 +43,38 @@
     toastEl._timer = setTimeout(() => toastEl.classList.remove('show'), duration);
   }
 
-  function loadDraft() {
+  function loadLegacyDraft() {
     try {
       const raw = localStorage.getItem(STORAGE_DRAFT_KEY);
       if (!raw) return null;
-      return { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) };
+      const draft = JSON.parse(raw);
+      if (!draft) return null;
+      return draft.state ? draft : { state: draft, savedAt: 0 };
     } catch {
       return null;
     }
   }
 
-  function saveDraft() {
+  async function saveDraft() {
+    const draft = { state, selectedSlot, savedAt: Math.max(Date.now(), lastDraftSave + 1) };
+    lastDraftSave = draft.savedAt;
     try {
-      localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(state));
+      if (draftStorage) {
+        await draftStorage.save(draft);
+        draftSaveFailed = false;
+        return;
+      }
     } catch {
-      // Ignore quota errors for very large uploaded images
+      // Fall back to local storage if IndexedDB is unavailable.
+    }
+
+    if (draft.savedAt !== lastDraftSave) return;
+    try {
+      localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(draft));
+      draftSaveFailed = false;
+    } catch {
+      if (!draftSaveFailed) showToast('Could not save your draft. Check browser storage before closing.', 5000);
+      draftSaveFailed = true;
     }
   }
 
@@ -106,7 +126,7 @@
     slotOverlay.style.height = `${canvas.clientHeight}px`;
   }
 
-  function render() {
+  function render(persist = true) {
     const hasTemplate = Boolean(state.customTemplate && state.customTemplate.image);
     emptyState.hidden = hasTemplate;
     canvasWrapper.hidden = !hasTemplate;
@@ -127,7 +147,7 @@
     }
 
     updateCustomTemplateUI();
-    saveDraft();
+    if (persist) saveDraft();
   }
 
   function syncOverlaySlots() {
@@ -174,14 +194,17 @@
             const dy = (ev.clientY - startY) / rect.height;
             tplSlot.x = Math.max(0, Math.min(1 - tplSlot.w, origX + dx));
             tplSlot.y = Math.max(0, Math.min(1 - tplSlot.h, origY + dy));
-            render();
+            render(false);
           };
           const onUp = () => {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            saveDraft();
           };
           window.addEventListener('pointermove', onMove);
           window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
           render();
         });
 
@@ -217,14 +240,17 @@
             }
             tplSlot.w = Math.max(0.06, newW);
             tplSlot.h = Math.max(0.06, newH);
-            render();
+            render(false);
           };
           const onUp = () => {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            saveDraft();
           };
           window.addEventListener('pointermove', onMove);
           window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
         });
         div.appendChild(handle);
         slotOverlay.appendChild(div);
@@ -1041,11 +1067,27 @@
   }
 
   async function init() {
+    const legacy = loadLegacyDraft();
+    let stored;
+    try {
+      draftStorage = await window.WrapUp.openDraftStorage();
+      stored = await draftStorage.load();
+    } catch {
+      // An existing local-storage draft can still be restored.
+    }
+    const draft = legacy && (!stored || legacy.savedAt > stored.savedAt) ? legacy : stored;
+    if (draft) {
+      state = { ...state, ...draft.state };
+      selectedSlot = draft.selectedSlot || 0;
+      lastDraftSave = draft.savedAt;
+      if (draft === legacy && draftStorage) saveDraft();
+    }
+
     syncFormControls();
     renderSavedTemplatesList();
-    bindEvents();
     await preloadAllImages();
-    render();
+    bindEvents();
+    render(false);
   }
 
   init();

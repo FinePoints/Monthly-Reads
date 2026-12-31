@@ -1,28 +1,42 @@
 (function () {
   function openLibrary() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open('monthly-reads-library', 2);
+      const request = indexedDB.open('monthly-reads-library', 3);
       request.onupgradeneeded = (event) => {
         if (event.oldVersion < 1) request.result.createObjectStore('reads', { keyPath: 'id' });
         if (event.oldVersion < 2) request.result.createObjectStore('wrapUpImages', { keyPath: 'id', autoIncrement: true });
+        if (event.oldVersion < 3) request.result.createObjectStore('drafts');
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
   }
 
+  function runTransaction(db, mode, operation, stores) {
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(stores, mode);
+      const result = operation(typeof stores === 'string' ? transaction.objectStore(stores) : transaction);
+      transaction.oncomplete = () => resolve(result?.result);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  }
+
   async function transact(mode, operation, stores = 'reads') {
     const db = await openLibrary();
     try {
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(stores, mode);
-        const result = operation(typeof stores === 'string' ? transaction.objectStore(stores) : transaction);
-        transaction.oncomplete = () => resolve(result?.result);
-        transaction.onabort = () => reject(transaction.error);
-      });
+      return await runTransaction(db, mode, operation, stores);
     } finally {
       db.close();
     }
+  }
+
+  async function openDraftStorage() {
+    const db = await openLibrary();
+    db.onversionchange = () => db.close();
+    return {
+      load: () => runTransaction(db, 'readonly', (store) => store.get('current'), 'drafts'),
+      save: (draft) => runTransaction(db, 'readwrite', (store) => store.put(draft, 'current'), 'drafts'),
+    };
   }
 
   async function makeRecord(item) {
@@ -284,4 +298,5 @@
   }
 
   window.WrapUp.bindLibrary = bindLibrary;
+  window.WrapUp.openDraftStorage = openDraftStorage;
 })();
