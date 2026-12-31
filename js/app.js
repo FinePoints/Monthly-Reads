@@ -27,6 +27,7 @@
   let adjustSlotsMode = false;
   let activeMediaType = 'books';
   let searchRequest = 0;
+  let lastEditorTab = 'covers';
   let dragSourceSlot = null;
   let lastLayout = null;
   let saveDownloadedWrapUp;
@@ -783,6 +784,30 @@
     return { added, skipped };
   }
 
+  function activateWorkspaceTab(tab) {
+    const library = tab === 'library';
+    document.body.classList.toggle('library-mode', library);
+    document.getElementById('backToEditorBtn').hidden = !library;
+    document.querySelectorAll('.tab-btn[data-tab]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.tab === tab);
+    });
+    document.querySelectorAll('.tab-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === `tab-${tab}`);
+    });
+
+    if (library) {
+      document.getElementById('libraryHeading').focus({ preventScroll: true });
+    } else {
+      lastEditorTab = tab;
+      requestAnimationFrame(syncOverlayBounds);
+    }
+  }
+
+  function returnToEditor() {
+    activateWorkspaceTab(lastEditorTab);
+    document.querySelector(`[data-tab="${lastEditorTab}"]`).focus();
+  }
+
   function bindEvents() {
     window.WrapUp.bindDrafts({
       current: () => ({ id: draftId, name: draftName, month: draftMonth, hasTemplate: Boolean(state.customTemplate) }),
@@ -846,10 +871,14 @@
       importTemplates: importSavedTemplates,
       addToWrapUp: async (read) => {
         if (!getTotalSlots()) {
+          returnToEditor();
           showToast('Choose a template before adding a book.');
           return;
         }
-        if (await setSlotItem(selectedSlot, read.image, read.title, read)) showToast('Added to your wrap-up');
+        if (await setSlotItem(selectedSlot, read.image, read.title, read)) {
+          if (document.body.classList.contains('library-mode')) returnToEditor();
+          showToast('Added to your wrap-up');
+        }
       },
     });
 
@@ -890,14 +919,11 @@
       showToast('Cleared template');
     });
 
-    // Tabs
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const tab = btn.dataset.tab;
-        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
-      });
+    // Editor and Library navigation
+    document.querySelectorAll('.tab-btn[data-tab]').forEach((button) => {
+      button.addEventListener('click', () => activateWorkspaceTab(button.dataset.tab));
     });
+    document.getElementById('backToEditorBtn').addEventListener('click', returnToEditor);
 
     // Slot adjustments
     document.getElementById('adjustSlotsBtn').addEventListener('click', () => {

@@ -284,7 +284,10 @@
             status.textContent = 'Could not remove this image.';
           }
         });
-        card.append(preview, title, date, download, remove);
+        const actions = document.createElement('div');
+        actions.className = 'library-card-actions';
+        actions.append(download, remove);
+        card.append(preview, title, date, actions);
         return card;
       }));
     }
@@ -380,6 +383,40 @@
     const importInput = document.getElementById('importLibraryInput');
     const search = document.getElementById('librarySearch');
     const status = document.getElementById('libraryStatus');
+    const resultsStatus = document.getElementById('libraryResultsStatus');
+    const tools = document.getElementById('libraryTools');
+    const filters = document.getElementById('libraryFilters');
+    const libraryNav = [...document.querySelectorAll('[data-library-view]')];
+    const monthFilter = document.getElementById('libraryMonthFilter');
+
+    function showLibraryView(view) {
+      for (const button of libraryNav) {
+        const active = button.dataset.libraryView === view;
+        button.setAttribute('aria-pressed', String(active));
+        document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
+      }
+      monthFilter.hidden = view === 'series';
+      filters.open = false;
+    }
+
+    for (const button of libraryNav) {
+      button.addEventListener('click', () => showLibraryView(button.dataset.libraryView));
+    }
+    document.addEventListener('click', (event) => {
+      if (tools.open && (!tools.contains(event.target) || event.target.closest('.library-tools-menu button'))) tools.open = false;
+      if (filters.open && !filters.contains(event.target)) filters.open = false;
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      if (tools.open && tools.contains(document.activeElement)) {
+        tools.open = false;
+        tools.querySelector('summary').focus();
+      }
+      if (filters.open && filters.contains(document.activeElement)) {
+        filters.open = false;
+        filters.querySelector('summary').focus();
+      }
+    });
     const grid = document.getElementById('libraryGrid');
     let reads = [];
 
@@ -417,7 +454,9 @@
         && (starsFilter.value === '' || Number(read.rating || 0) === Number(starsFilter.value))
         && (spiceFilter.value === '' || Number(read.spice || 0) === Number(spiceFilter.value))
         && [read.title, read.author, read.series].some((field) => field?.toLowerCase().includes(query)));
-      status.textContent = !reads.length
+      const filterCount = Number(readStatus.value !== 'finished') + Number(starsFilter.value !== '') + Number(spiceFilter.value !== '');
+      filters.querySelector('summary').textContent = filterCount ? `Filters (${filterCount})` : 'Filters';
+      resultsStatus.textContent = !reads.length
         ? 'Your library is empty. Download a wrap-up to save its reads here.'
         : visible.length
           ? `${visible.length} ${visible.length === 1 ? 'read' : 'reads'} · Saved on this device`
@@ -492,8 +531,11 @@
             status.textContent = 'Could not remove this read. Try again.';
           }
         });
-        if (read.image) card.append(use);
-        card.append(remove);
+        const actions = document.createElement('div');
+        actions.className = 'library-card-actions';
+        if (read.image) actions.append(use);
+        actions.append(remove);
+        card.append(actions);
         return card;
       }));
     }
@@ -518,7 +560,12 @@
       }
     }
 
-    document.querySelector('[data-tab="library"]').addEventListener('click', refreshShelf);
+    document.querySelector('[data-tab="library"]').addEventListener('click', () => {
+      status.textContent = '';
+      tools.open = false;
+      filters.open = false;
+      refreshShelf();
+    });
     monthPicker.addEventListener('change', () => {
       render();
       renderImages(monthPicker.value);
@@ -664,6 +711,7 @@
         search.value = '';
         monthPicker.value = '';
         readStatus.value = '';
+        showLibraryView('books');
         starsFilter.value = '';
         spiceFilter.value = '';
         await refreshShelf();
