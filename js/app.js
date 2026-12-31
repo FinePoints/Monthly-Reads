@@ -359,7 +359,7 @@
     return startIndex;
   }
 
-  async function setSlotItem(index, imageUrl, title = '') {
+  async function setSlotItem(index, imageUrl, title = '', savedRead = null) {
     const total = getTotalSlots();
     if (!total) {
       showToast('Upload a template image first!');
@@ -371,8 +371,8 @@
     state.items[index] = {
       image: imageUrl,
       title: title || prev.title || `Cover ${index + 1}`,
-      rating: prev.rating || 0,
-      spice: prev.spice || 0,
+      rating: savedRead ? savedRead.rating : prev.rating || 0,
+      spice: savedRead ? savedRead.spice : prev.spice || 0,
     };
     selectedSlot = findNextSlot(Math.min(index + 1, total - 1));
     render();
@@ -476,17 +476,22 @@
     reader.readAsDataURL(file);
   }
 
-  function exportImage(format = 'png') {
-    if (!state.customTemplate || !state.customTemplate.image) {
-      showToast('Upload a template image first!');
-      return;
-    }
-    const exportCanvas = document.createElement('canvas');
-    window.WrapUp.renderWrapUp(exportCanvas, state, imageCache, {
+  function renderFinishedImage() {
+    const finished = document.createElement('canvas');
+    window.WrapUp.renderWrapUp(finished, state, imageCache, {
       showPlaceholders: false,
       selectedIndex: -1,
       adjustMode: false,
     });
+    return finished;
+  }
+
+  function exportImage(format = 'png') {
+    if (!state.customTemplate?.image) {
+      showToast('Upload a template image first!');
+      return;
+    }
+    const exportCanvas = renderFinishedImage();
 
     try {
       const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
@@ -626,6 +631,26 @@
   }
 
   function bindEvents() {
+    window.WrapUp.bindLibrary({
+      captureWrapUp: async () => {
+        if (!state.customTemplate?.image) return null;
+        const title = state.customTemplate.name || 'Monthly wrap-up';
+        const canvas = renderFinishedImage();
+        const image = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!image) throw new Error('Could not render wrap-up');
+        return { title, image, width: canvas.width, height: canvas.height };
+      },
+      getReads: () => state.items.slice(0, getTotalSlots()).filter((item) => item?.image),
+      addToWrapUp: async (read) => {
+        if (!getTotalSlots()) {
+          showToast('Choose a template before adding a book.');
+          return;
+        }
+        await setSlotItem(selectedSlot, read.image, read.title, read);
+        showToast('Added to your wrap-up');
+      },
+    });
+
     const customTemplateInput = document.getElementById('customTemplateInput');
     const triggerTemplateUpload = () => customTemplateInput.click();
 

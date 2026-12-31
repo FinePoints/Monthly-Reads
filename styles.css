@@ -1277,3 +1277,85 @@ body:has(.install-banner:not([hidden])) .app-update {
   top: auto;
   bottom: 16px;
 }
+
+.library-heading {
+  margin: 0 0 10px;
+  font: 700 22px var(--display-font);
+}
+
+.library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.library-search {
+  display: grid;
+  gap: 5px;
+  margin: 14px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.library-search input {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--panel-2);
+  font: inherit;
+  font-size: 16px;
+}
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.library-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.library-card img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.library-card h3,
+.library-card p {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.library-card p {
+  color: var(--accent);
+}
+
+.library-card .btn-secondary {
+  margin-top: auto;
+}
+
+.library-wrap-ups {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.library-download {
+  text-align: center;
+  text-decoration: none;
+}

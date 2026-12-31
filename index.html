@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="7be4f0465dd42f20" />
+  <meta name="monthly-reads-version" content="1bed7fcc38b7a2b8" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=9bdf8616206a4b5f" />
+  <link rel="stylesheet" href="styles.css?v=e60e3fe550c06a4e" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -63,9 +63,10 @@
           <span class="sheet-handle"></span>
         </button>
       </div>
-      <nav class="tabs tabs-2" role="tablist">
+      <nav class="tabs" role="tablist">
         <button type="button" class="tab-btn active" data-tab="covers">Covers</button>
         <button type="button" class="tab-btn" data-tab="template">Template &amp; Slots</button>
+        <button type="button" class="tab-btn" data-tab="library">Library</button>
       </nav>
 
       <!-- TAB 1: COVERS -->
@@ -221,6 +222,27 @@
           <div id="savedTemplatesList" class="saved-templates-list"></div>
         </div>
       </section>
+      <section id="tab-library" class="tab-panel" aria-labelledby="libraryHeading">
+        <h2 id="libraryHeading" class="library-heading">My Reads</h2>
+        <div class="library-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="saveReadsBtn">Save Wrap-Up to Library</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="exportLibraryBtn">Export Library</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="importLibraryBtn">Import Library</button>
+          <input type="file" id="importLibraryInput" accept=".json,application/json" hidden />
+        </div>
+        <label class="library-search">
+          <span>Find in your library</span>
+          <input type="search" id="librarySearch" placeholder="Search by title" />
+        </label>
+        <p class="muted-hint" id="libraryStatus" role="status"></p>
+        <div id="libraryGrid" class="library-grid"></div>
+        <section class="library-wrap-ups" aria-labelledby="savedWrapUpsHeading">
+          <h2 id="savedWrapUpsHeading" class="library-heading">Finished Wrap-Ups</h2>
+          <button type="button" class="btn btn-primary btn-sm" id="saveWrapUpImageBtn">Save Finished Image</button>
+          <p class="muted-hint" id="wrapUpImageStatus" role="status"></p>
+          <div id="savedWrapUpImages" class="library-grid"></div>
+        </section>
+      </section>
     </aside>
 
     <!-- Center Stage -->
@@ -296,6 +318,7 @@
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
   <script defer src="js/renderer.js?v=85b905d98a368663"></script>
   <script defer src="js/search.js?v=ee0f1def94e2d3ca"></script>
-  <script defer src="js/app.js?v=30e65646ca7af350"></script>
+  <script defer src="js/library.js?v=d2b705fd0ca1ef69"></script>
+  <script defer src="js/app.js?v=f1181e83253ffeec"></script>
 </body>
 </html>
