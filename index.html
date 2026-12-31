@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#0f1117" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Monthly Reads — Reading & Media Collage Maker</title>
+  <title>Monthly Reads — Reading Template Filler</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Caveat:wght@700&family=Cinzel:wght@600;700&family=Cormorant+Garamond:wght@600&family=DM+Sans:wght@400;500;600;700&family=Montserrat:wght@500;600;700&family=Playfair+Display:wght@700&family=Quicksand:wght@600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <header class="topbar">
@@ -21,12 +21,12 @@
       <span class="brand-icon">☽</span>
       <div>
         <h1>Monthly Reads</h1>
-        <span class="brand-sub">Book &amp; Media Collage Maker</span>
+        <span class="brand-sub">Book &amp; Media Template Filler</span>
       </div>
     </div>
 
     <div class="topbar-actions">
-      <button type="button" id="loadSampleBtn" class="btn btn-ghost desktop-only">Load Sample</button>
+      <button type="button" id="topUploadTemplateBtn" class="btn btn-secondary desktop-only">Upload Template</button>
       <button type="button" id="clearAllBtn" class="btn btn-ghost desktop-only">Clear Covers</button>
       <button type="button" id="saveTemplateBtn" class="btn btn-secondary desktop-only">Save Template</button>
       <div class="export-group">
@@ -36,9 +36,9 @@
       <div class="more-menu-wrap mobile-only">
         <button type="button" id="moreMenuBtn" class="btn btn-secondary btn-icon" aria-label="More actions" aria-expanded="false">⋯</button>
         <div id="moreMenu" class="more-menu" hidden>
+          <button type="button" data-menu-action="upload-template">Upload Template</button>
           <button type="button" data-menu-action="export-jpg">Download JPG</button>
           <button type="button" data-menu-action="save-template">Save Template</button>
-          <button type="button" data-menu-action="load-sample">Load Sample Covers</button>
           <button type="button" data-menu-action="clear-all" class="danger">Clear All Covers</button>
         </div>
       </div>
@@ -46,17 +46,16 @@
   </header>
 
   <main class="workspace" id="workspace">
-    <!-- Left Sidebar (Desktop) / Bottom Docked Editor Sheet (Mobile) -->
+    <!-- Left Sidebar (Desktop) / Docked Bottom Sheet (Mobile) -->
     <aside class="sidebar" id="editorSheet">
       <div class="sheet-header mobile-only">
         <button type="button" id="sheetToggleBtn" class="sheet-handle-btn" aria-label="Expand or collapse editor panel">
           <span class="sheet-handle"></span>
         </button>
       </div>
-      <nav class="tabs" role="tablist">
+      <nav class="tabs tabs-2" role="tablist">
         <button type="button" class="tab-btn active" data-tab="covers">Covers</button>
-        <button type="button" class="tab-btn" data-tab="layout">Theme &amp; Grid</button>
-        <button type="button" class="tab-btn" data-tab="text">Text &amp; Style</button>
+        <button type="button" class="tab-btn" data-tab="template">Template &amp; Slots</button>
       </nav>
 
       <!-- TAB 1: COVERS -->
@@ -75,7 +74,7 @@
               placeholder="Search book title or author..."
               autocomplete="off"
             />
-            <button type="submit" class="btn btn-primary btn-sm" id="searchSubmitBtn">Search</button>
+            <button type="submit" class="btn btn-primary btn-sm">Search</button>
           </form>
           <p id="searchStatus" class="muted-hint">
             Search any title, or upload / paste your own cover images below.
@@ -84,33 +83,34 @@
         </div>
 
         <div class="panel-group">
-          <label class="group-label">Upload Your Own Images</label>
+          <label class="group-label">Upload Cover Images</label>
           <div id="uploadDropzone" class="dropzone">
             <strong>Drop cover images here</strong>
-            <span>or click to browse (supports multiple files &amp; Ctrl+V paste)</span>
+            <span>or tap to browse (supports multiple files &amp; Ctrl+V paste)</span>
           </div>
           <input type="file" id="bulkFileInput" accept="image/*" multiple hidden />
           <input type="file" id="slotFileInput" accept="image/*" hidden />
         </div>
       </section>
 
-      <!-- TAB 2: THEME & GRID -->
-      <section id="tab-layout" class="tab-panel">
+      <!-- TAB 2: TEMPLATE & SLOTS -->
+      <section id="tab-template" class="tab-panel">
         <div class="panel-group">
-          <label class="group-label">Upload Your Own Template</label>
+          <label class="group-label">Your Template Image</label>
           <div class="custom-template-card">
             <div class="template-upload-row">
               <button type="button" id="uploadTemplateBtn" class="btn btn-primary btn-sm">
                 Upload Template Image
               </button>
               <button type="button" id="removeTemplateBtn" class="btn btn-ghost btn-sm" hidden>
-                Use Built-in
+                Clear
               </button>
             </div>
             <input type="file" id="customTemplateInput" accept="image/*" hidden />
             <p id="templateDetectStatus" class="muted-hint">
               Upload any blank template (PNG/JPG) — cover slots will be auto-detected.
             </p>
+
             <div id="customTemplateControls" class="custom-tpl-controls" hidden>
               <div class="template-actions-row">
                 <button type="button" id="adjustSlotsBtn" class="btn btn-secondary btn-sm">Adjust Slots</button>
@@ -140,6 +140,26 @@
               <details class="grid-fit-details" id="gridFitDetails">
                 <summary>Fit uniform grid to template area</summary>
                 <div class="grid-fit-sliders">
+                  <div class="pill-row">
+                    <button type="button" class="pill" data-grid="2x2">2×2</button>
+                    <button type="button" class="pill active" data-grid="3x3">3×3</button>
+                    <button type="button" class="pill" data-grid="3x4">3×4</button>
+                    <button type="button" class="pill" data-grid="4x4">4×4</button>
+                  </div>
+                  <div class="inline-fields">
+                    <label>
+                      <span>Columns</span>
+                      <input type="number" id="colsInput" min="1" max="6" value="3" />
+                    </label>
+                    <label>
+                      <span>Rows</span>
+                      <input type="number" id="rowsInput" min="1" max="6" value="3" />
+                    </label>
+                  </div>
+                  <div class="pill-row">
+                    <button type="button" class="pill active" data-shape="book">Book (2:3)</button>
+                    <button type="button" class="pill" data-shape="square">Square (1:1)</button>
+                  </div>
                   <div class="slider-row">
                     <span>Top Margin</span>
                     <input type="range" id="tplTopSlider" min="2" max="45" value="19" />
@@ -164,68 +184,21 @@
                 </div>
               </details>
 
+              <div class="slider-row">
+                <span>Corner Radius</span>
+                <input type="range" id="radiusInput" min="0" max="28" value="0" />
+                <span id="radiusVal" class="slider-val">0px</span>
+              </div>
+
               <label class="toggle-row small-toggle">
                 <input type="checkbox" id="drawBehindToggle" />
                 <span>Covers behind PNG (for transparent cutouts)</span>
               </label>
               <label class="toggle-row small-toggle">
-                <input type="checkbox" id="tplTextOverlayToggle" />
-                <span>Show title &amp; subtitle overlay</span>
+                <input type="checkbox" id="showRatingsToggle" />
+                <span>Show star rating badges on covers</span>
               </label>
             </div>
-          </div>
-        </div>
-
-        <div class="panel-group">
-          <label class="group-label">Aesthetic Frame &amp; Theme</label>
-          <div id="themeGrid" class="theme-grid"></div>
-        </div>
-
-        <div class="panel-group">
-          <label class="group-label">Canvas Size</label>
-          <div class="pill-row">
-            <button type="button" class="pill active" data-ratio="story">9:16 Story</button>
-            <button type="button" class="pill" data-ratio="portrait">4:5 Post</button>
-            <button type="button" class="pill" data-ratio="square">1:1 Square</button>
-            <button type="button" class="pill" data-ratio="pin">2:3 Pin</button>
-          </div>
-        </div>
-
-        <div class="panel-group">
-          <label class="group-label">Grid Layout</label>
-          <div class="pill-row">
-            <button type="button" class="pill" data-grid="2x2">2×2</button>
-            <button type="button" class="pill active" data-grid="3x3">3×3</button>
-            <button type="button" class="pill" data-grid="3x4">3×4</button>
-            <button type="button" class="pill" data-grid="4x4">4×4</button>
-          </div>
-          <div class="inline-fields">
-            <label>
-              <span>Columns</span>
-              <input type="number" id="colsInput" min="1" max="6" value="3" />
-            </label>
-            <label>
-              <span>Rows</span>
-              <input type="number" id="rowsInput" min="1" max="6" value="3" />
-            </label>
-          </div>
-        </div>
-
-        <div class="panel-group">
-          <label class="group-label">Cover Shape &amp; Spacing</label>
-          <div class="pill-row">
-            <button type="button" class="pill active" data-shape="book">Book (2:3)</button>
-            <button type="button" class="pill" data-shape="square">Album (1:1)</button>
-          </div>
-          <div class="slider-row">
-            <span>Grid Gap</span>
-            <input type="range" id="gapInput" min="8" max="54" value="26" />
-            <span id="gapVal" class="slider-val">26px</span>
-          </div>
-          <div class="slider-row">
-            <span>Corner Radius</span>
-            <input type="range" id="radiusInput" min="0" max="28" value="6" />
-            <span id="radiusVal" class="slider-val">6px</span>
           </div>
         </div>
 
@@ -234,73 +207,12 @@
           <div id="savedTemplatesList" class="saved-templates-list"></div>
         </div>
       </section>
-
-      <!-- TAB 3: TEXT & STYLE -->
-      <section id="tab-text" class="tab-panel">
-        <div class="panel-group">
-          <label class="group-label">Header &amp; Footer Text</label>
-          <div class="field">
-            <span>Main Title</span>
-            <input type="text" id="titleInput" placeholder="e.g. August" />
-          </div>
-          <div class="field">
-            <span>Subtitle</span>
-            <input type="text" id="subtitleInput" placeholder="e.g. READING WRAP UP" />
-          </div>
-          <div class="field">
-            <span>Credit / Handle (inside bottom frame)</span>
-            <input type="text" id="creditInput" placeholder="e.g. TEMPLATE BY @YOURHANDLE" />
-          </div>
-          <div class="field">
-            <span>Footer Caption (below frame)</span>
-            <input type="text" id="footerInput" placeholder="e.g. BOOKS I'VE READ SO FAR" />
-          </div>
-        </div>
-
-        <div class="panel-group">
-          <label class="group-label">Typography &amp; Colors</label>
-          <div class="field">
-            <span>Font Pairing</span>
-            <select id="fontSelect">
-              <option value="celestial">Handwritten &amp; Display</option>
-              <option value="editorial">Editorial Serif</option>
-              <option value="mystical">Mystical Tarot</option>
-              <option value="cozy">Cozy Script</option>
-              <option value="modern">Clean Modern</option>
-            </select>
-          </div>
-          <div class="color-row">
-            <label>
-              <span>Background</span>
-              <input type="color" id="bgColorInput" value="#050507" />
-            </label>
-            <label>
-              <span>Accent</span>
-              <input type="color" id="accentColorInput" value="#d4be8a" />
-            </label>
-            <label>
-              <span>Text</span>
-              <input type="color" id="textColorInput" value="#f8f5ee" />
-            </label>
-          </div>
-          <button type="button" id="resetColorsBtn" class="btn btn-ghost btn-sm">
-            Reset to Theme Defaults
-          </button>
-        </div>
-
-        <div class="panel-group">
-          <label class="toggle-row">
-            <input type="checkbox" id="showRatingsToggle" />
-            <span>Show star rating badges on covers</span>
-          </label>
-        </div>
-      </section>
     </aside>
 
     <!-- Center Stage -->
     <section class="stage">
-      <div class="slot-inspector">
-        <span id="slotInspectorTitle" class="inspector-title">Slot 1 of 9</span>
+      <div class="slot-inspector" id="slotInspector" hidden>
+        <span id="slotInspectorTitle" class="inspector-title">Slot 1</span>
         <div class="inspector-actions">
           <button type="button" id="uploadSlotBtn" class="btn btn-secondary btn-sm">
             Upload
@@ -324,23 +236,30 @@
       </div>
 
       <div class="canvas-stage">
-        <div id="canvasWrapper" class="canvas-wrapper">
+        <!-- Empty state when no template is uploaded yet -->
+        <div id="emptyTemplateState" class="empty-template-state">
+          <div class="empty-icon">🖼</div>
+          <h2>Upload Your Reading Template</h2>
+          <p>Drop a blank wrap-up template (PNG or JPG) here and we'll automatically find where each book cover goes.</p>
+          <button type="button" id="emptyUploadBtn" class="btn btn-primary">Choose Template Image</button>
+        </div>
+
+        <div id="canvasWrapper" class="canvas-wrapper" hidden>
           <canvas id="previewCanvas"></canvas>
           <div id="slotOverlay" class="slot-overlay"></div>
         </div>
       </div>
-      <p class="stage-hint">
-        Tip: Click any slot to select it • Drag covers between slots to reorder • Drop image files directly onto a slot
+      <p class="stage-hint" id="stageHint" hidden>
+        Tip: Click any slot to select it • Drag covers between slots to reorder • Use "Adjust Slots" to nudge or resize
       </p>
     </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script defer src="js/themes.js?v=5"></script>
-  <script defer src="js/detector.js?v=5"></script>
-  <script defer src="js/renderer.js?v=5"></script>
-  <script defer src="js/search.js?v=5"></script>
-  <script defer src="js/app.js?v=5"></script>
+  <script defer src="js/detector.js?v=6"></script>
+  <script defer src="js/renderer.js?v=6"></script>
+  <script defer src="js/search.js?v=6"></script>
+  <script defer src="js/app.js?v=6"></script>
 </body>
 </html>
