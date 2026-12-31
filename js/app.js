@@ -420,6 +420,7 @@
       rating: savedRead?.rating ?? prev.rating ?? 0,
       spice: savedRead?.spice ?? prev.spice ?? 0,
       author: savedRead?.author || '',
+      libraryReadId: savedRead?.id,
     };
     selectedSlot = findNextSlot(Math.min(index + 1, total - 1));
     render();

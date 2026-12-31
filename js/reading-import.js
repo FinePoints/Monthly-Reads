@@ -94,7 +94,8 @@
       books.push({
         title,
         author: get('authors', 'author'),
-        image: isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false` : '',
+        isbn,
+        image: '',
         rating: Number.isFinite(rating) && rating >= 0 && rating <= 5 ? rating : 0,
         spice: 0,
         finishedOn,

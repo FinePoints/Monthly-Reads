@@ -52,9 +52,9 @@
   }
 
   async function makeRecord(item) {
-    const bytes = new TextEncoder().encode(item.image);
-    const hash = await crypto.subtle.digest('SHA-256', bytes);
-    const id = hex(new Uint8Array(hash));
+    const id = item.libraryReadId || hex(new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(item.image))
+    ));
     return {
       id,
       image: item.image,
@@ -107,6 +107,8 @@
     if (typeof read.reread === 'boolean') result.reread = read.reread;
     if (read.readingStatus === 'dnf' || read.readingStatus === 'finished') result.readingStatus = read.readingStatus;
     if (typeof read.dateUnknown === 'boolean') result.dateUnknown = read.dateUnknown;
+    if (typeof read.isbn === 'string' && /^(?:\d{13}|\d{9}[\dX])$/i.test(read.isbn)) result.isbn = read.isbn;
+    if (typeof read.coverConfirmed === 'boolean') result.coverConfirmed = read.coverConfirmed;
     return result;
   }
 
@@ -123,7 +125,9 @@
         || !Number.isFinite(item.rating ?? 0) || (item.rating ?? 0) < 0 || (item.rating ?? 0) > 5
         || !inRange(item.spice ?? 0, 5)) throw new Error('Invalid draft item');
       return { image: item.image || '', title: item.title || '', author: typeof item.author === 'string' ? item.author : '',
-        rating: item.rating ?? 0, spice: item.spice ?? 0 };
+        rating: item.rating ?? 0, spice: item.spice ?? 0,
+        libraryReadId: typeof item.libraryReadId === 'string' && /^[a-f0-9]{64}$/.test(item.libraryReadId)
+          ? item.libraryReadId : undefined };
     });
     return {
       id: typeof draft.id === 'string' && /^[a-z0-9-]{1,100}$/.test(draft.id) && draft.id !== 'current'
@@ -388,6 +392,61 @@
     const filters = document.getElementById('libraryFilters');
     const libraryNav = [...document.querySelectorAll('[data-library-view]')];
     const monthFilter = document.getElementById('libraryMonthFilter');
+    const missingList = document.getElementById('missingCoverList');
+    const missingStatus = document.getElementById('missingCoverStatus');
+    const brokenCovers = new Map();
+    const openCoverFinder = window.WrapUp.bindCoverFinder({
+      saveCover: async (read, image, isbn) => {
+        let saved = false;
+        await transact('readwrite', (store) => {
+          const lookup = store.get(read.id);
+          lookup.onsuccess = () => {
+            const current = lookup.result;
+            if (!current || current.image !== read.image) return;
+            store.put({ ...current, image, isbn, coverConfirmed: true });
+            saved = true;
+          };
+        });
+        if (!saved) throw new Error('Read changed');
+        brokenCovers.delete(read.id);
+      },
+      onSaved: async (read) => {
+        await refreshShelf();
+        status.textContent = `Cover saved for “${read.title}”.`;
+      },
+    });
+
+    function needsCover(read) {
+      return !read.image || brokenCovers.get(read.id) === read.image
+        || (!read.coverConfirmed && /^https:\/\/covers\.openlibrary\.org\/b\/isbn\//i.test(read.image));
+    }
+
+    function renderMissingCovers() {
+      const pending = reads.filter(needsCover);
+      missingStatus.textContent = pending.length
+        ? `${pending.length} ${pending.length === 1 ? 'book needs' : 'books need'} a cover or an edition check.`
+        : 'No missing covers. Books without a cover will appear here.';
+      missingList.replaceChildren(...pending.map((read) => {
+        const row = document.createElement('article');
+        const text = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = read.title;
+        const meta = document.createElement('p');
+        meta.className = 'muted-hint';
+        const isbn = window.WrapUp.isbnForRead(read);
+        meta.textContent = [read.author, isbn && 'ISBN ' + isbn].filter(Boolean).join(' · ');
+        text.append(title);
+        if (meta.textContent) text.append(meta);
+        const find = document.createElement('button');
+        find.type = 'button';
+        find.className = 'btn btn-secondary btn-sm';
+        find.textContent = 'Find Cover';
+        find.setAttribute('aria-label', `Find cover for ${read.title}`);
+        find.addEventListener('click', () => openCoverFinder(read));
+        row.append(text, find);
+        return row;
+      }));
+    }
 
     function showLibraryView(view) {
       for (const button of libraryNav) {
@@ -395,7 +454,8 @@
         button.setAttribute('aria-pressed', String(active));
         document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
       }
-      monthFilter.hidden = view === 'series';
+      monthFilter.hidden = view === 'series' || view === 'missing';
+      if (view === 'missing') renderMissingCovers();
       filters.open = false;
     }
 
@@ -475,6 +535,9 @@
             missing.setAttribute('aria-hidden', 'true');
             missing.textContent = read.title.trim().charAt(0).toUpperCase();
             cover.replaceWith(missing);
+            brokenCovers.set(read.id, read.image);
+            syncCoverAction();
+            if (!document.getElementById('libraryMissingCovers').hidden) renderMissingCovers();
           }, { once: true });
         } else {
           cover.className = 'library-cover-placeholder';
@@ -514,9 +577,13 @@
         const use = document.createElement('button');
         use.type = 'button';
         use.className = 'btn btn-secondary btn-sm';
-        use.textContent = 'Use Cover';
-        use.setAttribute('aria-label', `Use cover for ${read.title}`);
-        use.addEventListener('click', () => addToWrapUp(read));
+        function syncCoverAction() {
+          const missing = needsCover(read);
+          use.textContent = missing ? 'Find Cover' : 'Use Cover';
+          use.setAttribute('aria-label', `${missing ? 'Find' : 'Use'} cover for ${read.title}`);
+        }
+        syncCoverAction();
+        use.addEventListener('click', () => needsCover(read) ? openCoverFinder(read) : addToWrapUp(read));
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'btn btn-ghost btn-sm';
@@ -533,7 +600,7 @@
         });
         const actions = document.createElement('div');
         actions.className = 'library-card-actions';
-        if (read.image) actions.append(use);
+        actions.append(use);
         actions.append(remove);
         card.append(actions);
         return card;
@@ -555,6 +622,7 @@
         render();
         renderImages(monthPicker.value);
         renderSeries(reads);
+        renderMissingCovers();
       } catch {
         status.textContent = 'Could not open your library. Check that browser storage is available.';
       }
@@ -777,6 +845,7 @@
               ...record,
               title: previous?.title || record.title,
               author: previous?.author || record.author,
+              image: previous?.coverConfirmed ? previous.image : record.image,
               finishedOn: previous?.finishedOn || (previous?.dateUnknown ? '' : window.WrapUp.localDay(previous?.savedAt ?? record.savedAt)),
             });
           };

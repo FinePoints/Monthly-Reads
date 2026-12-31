@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="22f26ec774924fb4" />
+  <meta name="monthly-reads-version" content="feee0a1c5299ebd1" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=e5e3e26cc3aaf294" />
+  <link rel="stylesheet" href="styles.css?v=5205caee3db83e20" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -337,6 +337,7 @@
             <button type="button" class="tab-btn" data-library-view="books" aria-controls="libraryBooks" aria-pressed="true">Books</button>
             <button type="button" class="tab-btn" data-library-view="wrapups" aria-controls="libraryWrapups" aria-pressed="false">Wrap-Ups</button>
             <button type="button" class="tab-btn" data-library-view="series" aria-controls="librarySeries" aria-pressed="false">Series</button>
+            <button type="button" class="tab-btn" data-library-view="missing" aria-controls="libraryMissingCovers" aria-pressed="false">Missing Covers</button>
           </nav>
           <label class="library-search library-month" id="libraryMonthFilter">
             <span class="visually-hidden">Shelf month</span>
@@ -386,9 +387,32 @@
         <section class="library-view" id="librarySeries" aria-label="Series tracker" hidden>
           <div id="seriesList" class="project-list"></div>
         </section>
+        <section class="library-view" id="libraryMissingCovers" aria-label="Missing covers" hidden>
+          <p id="missingCoverStatus" class="muted-hint library-result-count" role="status"></p>
+          <div id="missingCoverList" class="project-list missing-cover-list"></div>
+        </section>
       </div>
     </section>
   </main>
+
+  <dialog id="coverFinderDialog" class="app-dialog cover-finder-dialog" aria-labelledby="coverFinderHeading">
+    <div class="project-form">
+      <h2 id="coverFinderHeading" class="library-heading">Find a Cover</h2>
+      <p id="coverFinderBook" class="cover-finder-book"></p>
+      <form id="coverFinderForm" class="search-bar">
+        <label for="coverFinderQuery" class="visually-hidden">Cover search</label>
+        <input type="search" id="coverFinderQuery" placeholder="ISBN or book title" required />
+        <button type="submit" id="coverFinderSearchBtn" class="btn btn-primary btn-sm">Search</button>
+      </form>
+      <p id="coverFinderStatus" class="muted-hint" role="status"></p>
+      <div id="coverFinderResults" class="search-results"></div>
+      <div class="library-actions">
+        <button type="button" class="btn btn-secondary" id="uploadLibraryCoverBtn">Upload Cover</button>
+        <input type="file" id="libraryCoverFile" accept="image/*" hidden />
+        <button type="button" class="btn btn-ghost" id="closeCoverFinderBtn">Close</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="readDetailsDialog" class="app-dialog" aria-labelledby="readDetailsHeading">
     <form id="readDetailsForm" class="project-form">
@@ -473,9 +497,10 @@
   <script defer src="js/renderer.js?v=c9b0948ccab8c9f8"></script>
   <script defer src="js/search.js?v=13604c91bd07a5ba"></script>
   <script defer src="js/reports.js?v=e2c95ccaa211f87f"></script>
-  <script defer src="js/reading-import.js?v=f6cd807500f2a3c8"></script>
-  <script defer src="js/library.js?v=c6ffbb5803bd54cd"></script>
+  <script defer src="js/reading-import.js?v=19a63384b9df7066"></script>
+  <script defer src="js/cover-finder.js?v=014220600452dfb9"></script>
+  <script defer src="js/library.js?v=f31df3830785a4d6"></script>
   <script defer src="js/projects.js?v=3cfda52aa864570a"></script>
-  <script defer src="js/app.js?v=d7f2f6953cf8ab37"></script>
+  <script defer src="js/app.js?v=b2f69eaa3687a14d"></script>
 </body>
 </html>

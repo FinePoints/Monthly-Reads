@@ -1862,3 +1862,45 @@ body:has(.install-banner:not([hidden])) .app-update {
     margin-top: 16px;
   }
 }
+
+.library-sections {
+  flex-wrap: wrap;
+}
+
+.missing-cover-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+}
+
+.missing-cover-list article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.missing-cover-list article .btn {
+  flex: none;
+}
+
+.cover-finder-dialog {
+  width: min(540px, calc(100% - 24px));
+}
+
+.cover-finder-book {
+  margin: 0;
+  color: var(--muted);
+}
+
+.cover-finder-dialog .search-bar {
+  margin: 0;
+}
+
+.cover-finder-dialog .search-results {
+  max-height: min(46dvh, 420px);
+}
+
+@media (max-width: 520px) {
+  .library-sections .tab-btn {
+    padding-inline: 7px;
+  }
+}
