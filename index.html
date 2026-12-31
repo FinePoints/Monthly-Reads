@@ -64,7 +64,8 @@
         <div class="panel-group">
           <label class="group-label">Search Covers</label>
           <div class="pill-row">
-            <button type="button" class="pill active" data-media="books">Books</button>
+            <button type="button" class="pill active" data-media="google">Google Images</button>
+            <button type="button" class="pill" data-media="books">Books</button>
             <button type="button" class="pill" data-media="movies">Movies</button>
             <button type="button" class="pill" data-media="albums">Albums</button>
           </div>
@@ -72,14 +73,48 @@
             <input
               type="text"
               id="searchInput"
-              placeholder="Search book title or author..."
+              placeholder="Search Google Images (e.g. Heart Eyes book)..."
               autocomplete="off"
             />
-            <button type="submit" class="btn btn-primary btn-sm">Search</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="searchSubmitBtn">Search</button>
           </form>
           <p id="searchStatus" class="muted-hint">
-            Search any title, or drag &amp; drop cover images below.
+            Search opens Google Images (or connect an API key below for in-app results).
           </p>
+
+          <!-- Google Images URL Paste & Optional API Key Setup -->
+          <div id="googleTools" class="google-tools">
+            <form id="imageUrlForm" class="search-bar">
+              <input
+                type="url"
+                id="imageUrlInput"
+                placeholder="Paste image URL from Google Images..."
+                autocomplete="off"
+              />
+              <button type="submit" class="btn btn-secondary btn-sm">Add</button>
+            </form>
+            <details class="api-details" id="googleApiDetails">
+              <summary>In-app Google Images API setup <span id="googleApiBadge" class="api-badge">Optional</span></summary>
+              <div class="api-fields">
+                <p class="muted-hint">
+                  Add a free <a href="https://programmablesearchengine.google.com/" target="_blank" rel="noopener">Programmable Search Engine</a> ID (with Image Search enabled) &amp; <a href="https://developers.google.com/custom-search/v1/introduction" target="_blank" rel="noopener">API Key</a> to show Google Images directly here. Stored only on your device.
+                </p>
+                <div class="field">
+                  <span>Google API Key</span>
+                  <input type="password" id="googleApiKeyInput" placeholder="AIza..." autocomplete="off" />
+                </div>
+                <div class="field">
+                  <span>Search Engine ID (cx)</span>
+                  <input type="text" id="googleCxInput" placeholder="e.g. 0123456789abcdef..." autocomplete="off" />
+                </div>
+                <div class="api-btn-row">
+                  <button type="button" id="saveGoogleApiBtn" class="btn btn-primary btn-sm">Save Keys</button>
+                  <button type="button" id="clearGoogleApiBtn" class="btn btn-ghost btn-sm">Clear</button>
+                </div>
+              </div>
+            </details>
+          </div>
+
           <div id="searchResults" class="search-results"></div>
         </div>
 

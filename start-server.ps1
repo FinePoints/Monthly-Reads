@@ -8,17 +8,29 @@ param(
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Prefix = "http://localhost:$Port/"
 
-$AllowedHosts = @(
-    "covers.openlibrary.org",
-    "archive.org",
-    "books.google.com",
-    "books.googleusercontent.com",
-    "is1-ssl.mzstatic.com",
-    "is2-ssl.mzstatic.com",
-    "is3-ssl.mzstatic.com",
-    "is4-ssl.mzstatic.com",
-    "is5-ssl.mzstatic.com"
-)
+function Test-IsPublicHost {
+    param([string]$HostName)
+    if (-not $HostName) { return $false }
+    $h = $HostName.ToLower()
+    if ($h -eq "localhost" -or $h.EndsWith(".local") -or $h.EndsWith(".internal")) { return $false }
+    try {
+        $addrs = [System.Net.Dns]::GetHostAddresses($HostName)
+        foreach ($ip in $addrs) {
+            if ([System.Net.IPAddress]::IsLoopback($ip)) { return $false }
+            $bytes = $ip.GetAddressBytes()
+            if ($bytes.Length -eq 4) {
+                # Block 10.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 0.0.0.0/8
+                if ($bytes[0] -eq 10 -or $bytes[0] -eq 127 -or $bytes[0] -eq 0) { return $false }
+                if ($bytes[0] -eq 169 -and $bytes[1] -eq 254) { return $false }
+                if ($bytes[0] -eq 192 -and $bytes[1] -eq 168) { return $false }
+                if ($bytes[0] -eq 172 -and $bytes[1] -ge 16 -and $bytes[1] -le 31) { return $false }
+            }
+        }
+        return ($addrs.Length -gt 0)
+    } catch {
+        return $false
+    }
+}
 
 $MimeTypes = @{
     ".html" = "text/html; charset=utf-8"
@@ -57,24 +69,21 @@ try {
                     continue
                 }
 
-                $HostAllowed = $false
-                foreach ($h in $AllowedHosts) {
-                    if ($Uri.Host -eq $h -or $Uri.Host.EndsWith(".$h")) {
-                        $HostAllowed = $true
-                        break
-                    }
-                }
-                if (-not $HostAllowed) {
+                if (-not (Test-IsPublicHost $Uri.Host)) {
                     $Res.StatusCode = 403
                     $Res.Close()
                     continue
                 }
 
                 $WebClient = New-Object System.Net.WebClient
-                $WebClient.Headers.Add("User-Agent", "WrapUpStudio/1.0")
+                $WebClient.Headers.Add("User-Agent", "Mozilla/5.0 (compatible; MonthlyReads/1.0)")
                 $Bytes = $WebClient.DownloadData($TargetUrl)
                 $ContentType = $WebClient.ResponseHeaders["Content-Type"]
-                if (-not $ContentType) { $ContentType = "image/jpeg" }
+                if (-not $ContentType -or -not $ContentType.ToLower().StartsWith("image/")) {
+                    $Res.StatusCode = 415
+                    $Res.Close()
+                    continue
+                }
 
                 $Res.ContentType = $ContentType
                 $Res.Headers.Add("Access-Control-Allow-Origin", "*")
