@@ -719,16 +719,54 @@ body {
 
 .slot-resize-handle {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
-  width: 18px;
-  height: 18px;
+  right: -8px;
+  bottom: -8px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--accent-strong);
-  border: 2px solid #0f1117;
+  border: 2.5px solid #0f1117;
   cursor: nwse-resize;
   touch-action: none;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  display: grid;
+  place-items: center;
+}
+
+.slot-resize-handle::after {
+  content: "⤡";
+  font-size: 12px;
+  line-height: 1;
+  color: #14110a;
+  font-weight: 700;
+}
+
+.slot-size-controls {
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px 8px;
+}
+
+.grid-fit-details {
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+.grid-fit-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.grid-fit-sliders {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .custom-template-card {

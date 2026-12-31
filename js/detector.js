@@ -52,6 +52,29 @@
     return bestCount >= 2 ? bestCluster : nonOverlapping;
   }
 
+  function normalizeClusterSizes(boxes) {
+    if (boxes.length < 2) return boxes;
+    const ws = boxes.map((b) => b.w).sort((a, b) => a - b);
+    const hs = boxes.map((b) => b.h).sort((a, b) => a - b);
+    const medW = ws[Math.floor(ws.length / 2)];
+    const medH = hs[Math.floor(hs.length / 2)];
+    return boxes.map((b) => {
+      // Only snap boxes that are already close to the median size
+      if (Math.abs(b.w - medW) / medW <= 0.18 && Math.abs(b.h - medH) / medH <= 0.18) {
+        const cx = b.x + b.w / 2;
+        const cy = b.y + b.h / 2;
+        return {
+          x: Math.max(0, Math.min(1 - medW, cx - medW / 2)),
+          y: Math.max(0, Math.min(1 - medH, cy - medH / 2)),
+          w: medW,
+          h: medH,
+          area: medW * medH,
+        };
+      }
+      return b;
+    });
+  }
+
   function extractConnectedRects(mask, W, H, options = {}) {
     const minArea = W * H * (options.minAreaRatio || 0.014);
     const maxArea = W * H * (options.maxAreaRatio || 0.42);
@@ -128,7 +151,7 @@
       }
     }
 
-    return sortReadingOrder(filterConsistentBoxes(boxes));
+    return sortReadingOrder(normalizeClusterSizes(filterConsistentBoxes(boxes)));
   }
 
   function estimateBackgroundColor(data, W, H) {

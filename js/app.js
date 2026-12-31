@@ -204,7 +204,7 @@
         : `Slot ${slot.index + 1} — Click to select or drop image`;
 
       if (isAdjust) {
-        // Drag to move slot
+        // Drag to move slot (with pointer capture for smooth mouse & touch)
         div.addEventListener('pointerdown', (e) => {
           if (e.target.classList.contains('slot-resize-handle')) return;
           e.preventDefault();
@@ -233,7 +233,7 @@
           render();
         });
 
-        // Corner handle to resize slot
+        // Corner handle to resize slot (respects aspect lock toggle)
         const handle = document.createElement('div');
         handle.className = 'slot-resize-handle';
         handle.addEventListener('pointerdown', (e) => {
@@ -246,12 +246,27 @@
           const tplSlot = state.customTemplate.slots[slot.index];
           const origW = tplSlot.w;
           const origH = tplSlot.h;
+          const lockAspect = document.getElementById('lockAspectToggle')?.checked;
+          const tplAspect = (state.customTemplate.width || 9) / (state.customTemplate.height || 16);
+          const targetRatio = state.coverShape === 'square' ? 1 : 2 / 3;
 
           const onMove = (ev) => {
             const dx = (ev.clientX - startX) / rect.width;
             const dy = (ev.clientY - startY) / rect.height;
-            tplSlot.w = Math.max(0.05, Math.min(1 - tplSlot.x, origW + dx));
-            tplSlot.h = Math.max(0.05, Math.min(1 - tplSlot.y, origH + dy));
+            let newW = Math.max(0.06, Math.min(1 - tplSlot.x, origW + dx));
+            let newH;
+            if (lockAspect) {
+              // Convert normalized width to normalized height preserving cover aspect ratio
+              newH = (newW * tplAspect) / targetRatio;
+              if (tplSlot.y + newH > 1) {
+                newH = 1 - tplSlot.y;
+                newW = (newH * targetRatio) / tplAspect;
+              }
+            } else {
+              newH = Math.max(0.06, Math.min(1 - tplSlot.y, origH + dy));
+            }
+            tplSlot.w = Math.max(0.06, newW);
+            tplSlot.h = Math.max(0.06, newH);
             render();
           };
           const onUp = () => {
@@ -376,6 +391,21 @@
       }
       if (drawBehindToggle) drawBehindToggle.checked = Boolean(tpl.drawBehind);
       if (textOverlayToggle) textOverlayToggle.checked = Boolean(tpl.showTextOverlay);
+
+      // Sync selected slot width/height sliders
+      const curSlot = tpl.slots[selectedSlot];
+      const wSlider = document.getElementById('slotWidthSlider');
+      const hSlider = document.getElementById('slotHeightSlider');
+      const wVal = document.getElementById('slotWidthVal');
+      const hVal = document.getElementById('slotHeightVal');
+      if (curSlot && wSlider && hSlider) {
+        const wp = Math.round(curSlot.w * 1000) / 10;
+        const hp = Math.round(curSlot.h * 1000) / 10;
+        wSlider.value = String(wp);
+        hSlider.value = String(hp);
+        if (wVal) wVal.textContent = `${Math.round(wp)}%`;
+        if (hVal) hVal.textContent = `${Math.round(hp)}%`;
+      }
     } else {
       statusEl.textContent = 'Upload any blank template (PNG/JPG) — cover slots will be auto-detected.';
     }
@@ -681,6 +711,118 @@
       });
     }
 
+    // Match All Slots to Selected Slot's Size (centered in place)
+    const matchAllSizesBtn = document.getElementById('matchAllSizesBtn');
+    if (matchAllSizesBtn) {
+      matchAllSizesBtn.addEventListener('click', () => {
+        if (!state.customTemplate || !state.customTemplate.slots.length) return;
+        const ref = state.customTemplate.slots[selectedSlot];
+        if (!ref) return;
+        state.customTemplate.slots.forEach((s) => {
+          const cx = s.x + s.w / 2;
+          const cy = s.y + s.h / 2;
+          s.w = ref.w;
+          s.h = ref.h;
+          s.x = Math.max(0, Math.min(1 - s.w, cx - s.w / 2));
+          s.y = Math.max(0, Math.min(1 - s.h, cy - s.h / 2));
+        });
+        render();
+        showToast('Matched all slots to selected size!');
+      });
+    }
+
+    // Precision Width & Height sliders for selected slot
+    const slotWidthSlider = document.getElementById('slotWidthSlider');
+    const slotHeightSlider = document.getElementById('slotHeightSlider');
+    if (slotWidthSlider) {
+      slotWidthSlider.addEventListener('input', (e) => {
+        if (!state.customTemplate) return;
+        const s = state.customTemplate.slots[selectedSlot];
+        if (!s) return;
+        const cx = s.x + s.w / 2;
+        const cy = s.y + s.h / 2;
+        const newW = Math.max(0.06, Math.min(0.95, parseFloat(e.target.value) / 100));
+        s.w = newW;
+        if (document.getElementById('lockAspectToggle')?.checked) {
+          const tplAspect = (state.customTemplate.width || 9) / (state.customTemplate.height || 16);
+          const targetRatio = state.coverShape === 'square' ? 1 : 2 / 3;
+          s.h = Math.max(0.06, Math.min(0.95, (newW * tplAspect) / targetRatio));
+        }
+        s.x = Math.max(0, Math.min(1 - s.w, cx - s.w / 2));
+        s.y = Math.max(0, Math.min(1 - s.h, cy - s.h / 2));
+        render();
+      });
+    }
+    if (slotHeightSlider) {
+      slotHeightSlider.addEventListener('input', (e) => {
+        if (!state.customTemplate) return;
+        const s = state.customTemplate.slots[selectedSlot];
+        if (!s) return;
+        const cx = s.x + s.w / 2;
+        const cy = s.y + s.h / 2;
+        const newH = Math.max(0.06, Math.min(0.95, parseFloat(e.target.value) / 100));
+        s.h = newH;
+        if (document.getElementById('lockAspectToggle')?.checked) {
+          const tplAspect = (state.customTemplate.width || 9) / (state.customTemplate.height || 16);
+          const targetRatio = state.coverShape === 'square' ? 1 : 2 / 3;
+          s.w = Math.max(0.06, Math.min(0.95, (newH * targetRatio) / tplAspect));
+        }
+        s.x = Math.max(0, Math.min(1 - s.w, cx - s.w / 2));
+        s.y = Math.max(0, Math.min(1 - s.h, cy - s.h / 2));
+        render();
+      });
+    }
+
+    // Fit Uniform Grid to Custom Template Area
+    function applyCustomTemplateGrid() {
+      if (!state.customTemplate) return;
+      const top = parseFloat(document.getElementById('tplTopSlider').value) / 100;
+      const bottom = parseFloat(document.getElementById('tplBottomSlider').value) / 100;
+      const side = parseFloat(document.getElementById('tplSideSlider').value) / 100;
+      const gap = parseFloat(document.getElementById('tplGapSlider').value) / 100;
+      const imgAspect = (state.customTemplate.width || 9) / (state.customTemplate.height || 16);
+      const bounds = {
+        x: side,
+        y: top,
+        w: Math.max(0.2, 1 - side * 2),
+        h: Math.max(0.2, 1 - top - bottom),
+        imgAspect,
+      };
+      state.customTemplate.slots = window.WrapUp.buildGridSlots(
+        bounds,
+        state.cols,
+        state.rows,
+        state.coverShape,
+        gap
+      );
+      state.customTemplate.detectLabel = `Fitted ${state.cols}×${state.rows} grid`;
+      render();
+    }
+
+    [
+      ['tplTopSlider', 'tplTopVal'],
+      ['tplBottomSlider', 'tplBottomVal'],
+      ['tplSideSlider', 'tplSideVal'],
+      ['tplGapSlider', 'tplGapVal'],
+    ].forEach(([sliderId, valId]) => {
+      const el = document.getElementById(sliderId);
+      const valEl = document.getElementById(valId);
+      if (el) {
+        el.addEventListener('input', () => {
+          if (valEl) valEl.textContent = `${el.value}%`;
+          applyCustomTemplateGrid();
+        });
+      }
+    });
+
+    const applyGridFitBtn = document.getElementById('applyGridFitBtn');
+    if (applyGridFitBtn) {
+      applyGridFitBtn.addEventListener('click', () => {
+        applyCustomTemplateGrid();
+        showToast(`Fitted ${state.cols}×${state.rows} grid to template!`);
+      });
+    }
+
     const redetectSlotsBtn = document.getElementById('redetectSlotsBtn');
     if (redetectSlotsBtn) {
       redetectSlotsBtn.addEventListener('click', () => {
@@ -773,7 +915,8 @@
         state.cols = c;
         state.rows = r;
         syncFormControls();
-        render();
+        if (state.customTemplate) applyCustomTemplateGrid();
+        else render();
       });
     });
 
@@ -782,7 +925,8 @@
       btn.addEventListener('click', () => {
         state.coverShape = btn.dataset.shape;
         updateActiveButtons();
-        render();
+        if (state.customTemplate) applyCustomTemplateGrid();
+        else render();
       });
     });
 
@@ -790,12 +934,14 @@
     document.getElementById('colsInput').addEventListener('input', (e) => {
       state.cols = Math.max(1, Math.min(6, Number(e.target.value) || 3));
       updateActiveButtons();
-      render();
+      if (state.customTemplate) applyCustomTemplateGrid();
+      else render();
     });
     document.getElementById('rowsInput').addEventListener('input', (e) => {
       state.rows = Math.max(1, Math.min(6, Number(e.target.value) || 3));
       updateActiveButtons();
-      render();
+      if (state.customTemplate) applyCustomTemplateGrid();
+      else render();
     });
     document.getElementById('gapInput').addEventListener('input', (e) => {
       state.gap = Number(e.target.value);

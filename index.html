@@ -114,10 +114,56 @@
             <div id="customTemplateControls" class="custom-tpl-controls" hidden>
               <div class="template-actions-row">
                 <button type="button" id="adjustSlotsBtn" class="btn btn-secondary btn-sm">Adjust Slots</button>
+                <button type="button" id="matchAllSizesBtn" class="btn btn-secondary btn-sm" title="Apply selected slot's width & height to all slots">Match All Sizes</button>
                 <button type="button" id="redetectSlotsBtn" class="btn btn-secondary btn-sm">Re-detect</button>
                 <button type="button" id="addSlotBtn" class="btn btn-secondary btn-sm">+ Slot</button>
-                <button type="button" id="deleteSlotBtn" class="btn btn-ghost btn-sm">Delete Slot</button>
+                <button type="button" id="deleteSlotBtn" class="btn btn-ghost btn-sm">Delete</button>
               </div>
+
+              <div class="slot-size-controls">
+                <div class="slider-row">
+                  <span>Slot Width</span>
+                  <input type="range" id="slotWidthSlider" min="6" max="65" step="0.5" value="25" />
+                  <span id="slotWidthVal" class="slider-val">25%</span>
+                </div>
+                <div class="slider-row">
+                  <span>Slot Height</span>
+                  <input type="range" id="slotHeightSlider" min="6" max="65" step="0.5" value="22" />
+                  <span id="slotHeightVal" class="slider-val">22%</span>
+                </div>
+                <label class="toggle-row small-toggle">
+                  <input type="checkbox" id="lockAspectToggle" checked />
+                  <span>Lock book cover ratio while resizing</span>
+                </label>
+              </div>
+
+              <details class="grid-fit-details" id="gridFitDetails">
+                <summary>Fit uniform grid to template area</summary>
+                <div class="grid-fit-sliders">
+                  <div class="slider-row">
+                    <span>Top Margin</span>
+                    <input type="range" id="tplTopSlider" min="2" max="45" value="19" />
+                    <span id="tplTopVal" class="slider-val">19%</span>
+                  </div>
+                  <div class="slider-row">
+                    <span>Bottom Margin</span>
+                    <input type="range" id="tplBottomSlider" min="2" max="45" value="12" />
+                    <span id="tplBottomVal" class="slider-val">12%</span>
+                  </div>
+                  <div class="slider-row">
+                    <span>Side Margins</span>
+                    <input type="range" id="tplSideSlider" min="2" max="30" value="8" />
+                    <span id="tplSideVal" class="slider-val">8%</span>
+                  </div>
+                  <div class="slider-row">
+                    <span>Grid Gap</span>
+                    <input type="range" id="tplGapSlider" min="0" max="8" step="0.5" value="2.5" />
+                    <span id="tplGapVal" class="slider-val">2.5%</span>
+                  </div>
+                  <button type="button" id="applyGridFitBtn" class="btn btn-primary btn-sm">Apply Grid to Template</button>
+                </div>
+              </details>
+
               <label class="toggle-row small-toggle">
                 <input type="checkbox" id="drawBehindToggle" />
                 <span>Covers behind PNG (for transparent cutouts)</span>
