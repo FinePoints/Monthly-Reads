@@ -27,7 +27,7 @@
   let state = loadDraft() || structuredClone(DEFAULT_STATE);
   let selectedSlot = 0;
   let swapSourceSlot = null;
-  let activeMediaType = 'google';
+  let activeMediaType = 'books';
   let dragSourceSlot = null;
   let lastLayout = null;
   const imageCache = new Map(); // url -> HTMLImageElement
@@ -453,25 +453,6 @@
     });
   }
 
-  function updateGoogleToolsUI() {
-    const googleTools = document.getElementById('googleTools');
-    const badge = document.getElementById('googleApiBadge');
-    const status = document.getElementById('searchStatus');
-    const cfg = window.WrapUp.getGoogleConfig();
-    const isConnected = Boolean(cfg.apiKey && cfg.cx);
-
-    if (googleTools) googleTools.hidden = activeMediaType !== 'google';
-    if (badge) {
-      badge.textContent = isConnected ? 'Connected' : 'Optional';
-      badge.classList.toggle('connected', isConnected);
-    }
-    if (activeMediaType === 'google' && status && !document.getElementById('searchResults').children.length) {
-      status.textContent = isConnected
-        ? 'Google Images API connected — search any cover right here.'
-        : 'Search opens Google Images in a new tab — copy an image or link and paste it below!';
-    }
-  }
-
   // Search UI
   async function runSearch() {
     const input = document.getElementById('searchInput');
@@ -480,19 +461,7 @@
     const q = input.value.trim();
     if (!q) return;
 
-    if (activeMediaType === 'google') {
-      const cfg = window.WrapUp.getGoogleConfig();
-      if (!cfg.apiKey || !cfg.cx) {
-        const webUrl = window.WrapUp.buildGoogleImagesWebUrl(q);
-        window.open(webUrl, '_blank', 'noopener');
-        status.textContent = `Opened Google Images for "${q}". Copy any image (Ctrl+V) or paste its URL below!`;
-        return;
-      }
-    }
-
-    status.textContent = activeMediaType === 'google'
-      ? 'Searching Google Images...'
-      : `Searching ${activeMediaType}...`;
+    status.textContent = `Searching ${activeMediaType}...`;
     grid.innerHTML = '';
 
     try {
@@ -522,9 +491,7 @@
         grid.appendChild(card);
       });
     } catch (err) {
-      status.textContent = err && err.message && err.message !== 'NO_GOOGLE_KEY'
-        ? `Search error: ${err.message}`
-        : 'Search failed (check internet connection). You can still upload local images!';
+      status.textContent = 'Search failed (check internet connection). You can still upload local images!';
     }
   }
 
@@ -633,11 +600,9 @@
         activeMediaType = btn.dataset.media;
         document.querySelectorAll('[data-media]').forEach((b) => b.classList.toggle('active', b === btn));
         const input = document.getElementById('searchInput');
-        if (activeMediaType === 'google') input.placeholder = 'Search Google Images (e.g. Heart Eyes book)...';
-        else if (activeMediaType === 'books') input.placeholder = 'Search book title or author...';
+        if (activeMediaType === 'books') input.placeholder = 'Search book title or author...';
         else if (activeMediaType === 'movies') input.placeholder = 'Search movie title...';
         else input.placeholder = 'Search album or artist...';
-        updateGoogleToolsUI();
       });
     });
 
@@ -645,55 +610,6 @@
       e.preventDefault();
       runSearch();
     });
-
-    // Paste image URL form
-    const imageUrlForm = document.getElementById('imageUrlForm');
-    if (imageUrlForm) {
-      imageUrlForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const urlInput = document.getElementById('imageUrlInput');
-        const url = urlInput.value.trim();
-        if (!url) return;
-        try {
-          new URL(url);
-        } catch {
-          showToast('Please paste a valid image URL (https://...)');
-          return;
-        }
-        await setSlotItem(selectedSlot, url, 'Google Image');
-        urlInput.value = '';
-        showToast('Added image from URL!');
-      });
-    }
-
-    // Google Custom Search API key settings
-    const cfg = window.WrapUp.getGoogleConfig();
-    const apiKeyInput = document.getElementById('googleApiKeyInput');
-    const cxInput = document.getElementById('googleCxInput');
-    if (apiKeyInput) apiKeyInput.value = cfg.apiKey;
-    if (cxInput) cxInput.value = cfg.cx;
-    updateGoogleToolsUI();
-
-    const saveGoogleBtn = document.getElementById('saveGoogleApiBtn');
-    if (saveGoogleBtn) {
-      saveGoogleBtn.addEventListener('click', () => {
-        window.WrapUp.saveGoogleConfig(apiKeyInput.value, cxInput.value);
-        updateGoogleToolsUI();
-        const details = document.getElementById('googleApiDetails');
-        if (details) details.open = false;
-        showToast('Saved Google Images API settings!');
-      });
-    }
-    const clearGoogleBtn = document.getElementById('clearGoogleApiBtn');
-    if (clearGoogleBtn) {
-      clearGoogleBtn.addEventListener('click', () => {
-        apiKeyInput.value = '';
-        cxInput.value = '';
-        window.WrapUp.saveGoogleConfig('', '');
-        updateGoogleToolsUI();
-        showToast('Cleared Google Images API keys');
-      });
-    }
 
     // File uploads
     const bulkFileInput = document.getElementById('bulkFileInput');

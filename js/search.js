@@ -1,32 +1,8 @@
 (function () {
   window.WrapUp = window.WrapUp || {};
 
-  const GOOGLE_CFG_KEY = 'wrapup_google_images_cfg_v1';
-
   const isLocalHttp =
     window.location.protocol === 'http:' || window.location.protocol === 'https:';
-
-  function getGoogleConfig() {
-    try {
-      const raw = localStorage.getItem(GOOGLE_CFG_KEY);
-      if (!raw) return { apiKey: '', cx: '' };
-      const parsed = JSON.parse(raw);
-      return {
-        apiKey: (parsed.apiKey || '').trim(),
-        cx: (parsed.cx || '').trim(),
-      };
-    } catch {
-      return { apiKey: '', cx: '' };
-    }
-  }
-
-  function saveGoogleConfig(apiKey, cx) {
-    const cfg = { apiKey: (apiKey || '').trim(), cx: (cx || '').trim() };
-    try {
-      localStorage.setItem(GOOGLE_CFG_KEY, JSON.stringify(cfg));
-    } catch {}
-    return cfg;
-  }
 
   function getProxiedImageUrl(url) {
     if (!url || url.startsWith('data:') || url.startsWith('blob:')) return url;
@@ -34,48 +10,6 @@
       return `/api/proxy-image?url=${encodeURIComponent(url)}`;
     }
     return url;
-  }
-
-  async function searchGoogleImages(query) {
-    const { apiKey, cx } = getGoogleConfig();
-    if (!apiKey || !cx) {
-      const err = new Error('NO_GOOGLE_KEY');
-      err.code = 'NO_GOOGLE_KEY';
-      throw err;
-    }
-
-    const q = encodeURIComponent(`${query.trim()} cover`);
-    const url =
-      `https://www.googleapis.com/customsearch/v1` +
-      `?key=${encodeURIComponent(apiKey)}` +
-      `&cx=${encodeURIComponent(cx)}` +
-      `&q=${q}` +
-      `&searchType=image` +
-      `&num=10` +
-      `&safe=active`;
-
-    const resp = await fetch(url);
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      const msg = data?.error?.message || `Google Images API error (${resp.status})`;
-      throw new Error(msg);
-    }
-
-    return (data.items || [])
-      .filter((item) => item.link)
-      .map((item) => ({
-        title: item.title || query.trim(),
-        subtitle: item.displayLink || 'Google Images',
-        year: '',
-        thumb: item.image?.thumbnailLink || item.link,
-        image: item.link,
-        source: 'Google Images',
-      }));
-  }
-
-  function buildGoogleImagesWebUrl(query) {
-    const q = encodeURIComponent(`${query.trim()} book cover`);
-    return `https://www.google.com/search?tbm=isch&q=${q}`;
   }
 
   async function searchBooks(query) {
@@ -180,7 +114,6 @@
 
   async function searchMedia(mediaType, query) {
     if (!query || !query.trim()) return [];
-    if (mediaType === 'google') return searchGoogleImages(query);
     if (mediaType === 'movies') return searchMovies(query);
     if (mediaType === 'albums') return searchAlbums(query);
     return searchBooks(query);
@@ -214,7 +147,4 @@
 
   window.WrapUp.searchMedia = searchMedia;
   window.WrapUp.loadImage = loadImage;
-  window.WrapUp.getGoogleConfig = getGoogleConfig;
-  window.WrapUp.saveGoogleConfig = saveGoogleConfig;
-  window.WrapUp.buildGoogleImagesWebUrl = buildGoogleImagesWebUrl;
 })();
