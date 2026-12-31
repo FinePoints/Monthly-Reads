@@ -26,6 +26,7 @@
 
   let state = loadDraft() || structuredClone(DEFAULT_STATE);
   let selectedSlot = 0;
+  let swapSourceSlot = null;
   let activeMediaType = 'books';
   let dragSourceSlot = null;
   let lastLayout = null;
@@ -90,7 +91,15 @@
     try {
       const raw = localStorage.getItem(STORAGE_DRAFT_KEY);
       if (!raw) return null;
-      return { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) };
+      const parsed = { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) };
+      if (Array.isArray(parsed.items)) {
+        parsed.items = parsed.items.map((it) =>
+          it && typeof it.image === 'string' && it.image.includes('%26AMP%3B')
+            ? { ...it, image: it.image.replace(/%26AMP%3B/g, '%26amp%3B') }
+            : it
+        );
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -173,6 +182,18 @@
 
       div.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (swapSourceSlot !== null) {
+          if (swapSourceSlot !== slot.index) {
+            const temp = state.items[slot.index] || null;
+            state.items[slot.index] = state.items[swapSourceSlot] || null;
+            state.items[swapSourceSlot] = temp;
+            showToast(`Swapped Slot ${swapSourceSlot + 1} & Slot ${slot.index + 1}`);
+          }
+          swapSourceSlot = null;
+          selectedSlot = slot.index;
+          render();
+          return;
+        }
         selectedSlot = slot.index;
         render();
       });
@@ -226,15 +247,24 @@
   function updateSlotInspector() {
     const slotLabel = document.getElementById('slotInspectorTitle');
     const clearSlotBtn = document.getElementById('clearSlotBtn');
+    const swapSlotBtn = document.getElementById('swapSlotBtn');
     const ratingSelect = document.getElementById('slotRatingSelect');
     const totalSlots = state.cols * state.rows;
     if (selectedSlot >= totalSlots) selectedSlot = 0;
 
     const item = state.items[selectedSlot];
-    slotLabel.textContent = item && item.title
-      ? `Slot ${selectedSlot + 1}: ${item.title}`
-      : `Slot ${selectedSlot + 1} of ${totalSlots}`;
+    if (swapSourceSlot !== null) {
+      slotLabel.textContent = `Tap a slot to swap with #${swapSourceSlot + 1}`;
+    } else {
+      slotLabel.textContent = item && item.title
+        ? `Slot ${selectedSlot + 1}: ${item.title}`
+        : `Slot ${selectedSlot + 1} of ${totalSlots}`;
+    }
     clearSlotBtn.disabled = !(item && item.image);
+    if (swapSlotBtn) {
+      swapSlotBtn.classList.toggle('swap-active', swapSourceSlot !== null);
+      swapSlotBtn.textContent = swapSourceSlot !== null ? 'Cancel' : 'Swap';
+    }
     ratingSelect.value = item && item.rating ? String(item.rating) : '0';
   }
 
@@ -622,8 +652,61 @@
 
     document.getElementById('clearSlotBtn').addEventListener('click', () => {
       state.items[selectedSlot] = null;
+      swapSourceSlot = null;
       render();
     });
+
+    const swapSlotBtn = document.getElementById('swapSlotBtn');
+    if (swapSlotBtn) {
+      swapSlotBtn.addEventListener('click', () => {
+        if (swapSourceSlot !== null) {
+          swapSourceSlot = null;
+        } else {
+          swapSourceSlot = selectedSlot;
+          showToast(`Tap any other slot to swap with Slot ${selectedSlot + 1}`);
+        }
+        updateSlotInspector();
+      });
+    }
+
+    // Mobile overflow menu
+    const moreMenuBtn = document.getElementById('moreMenuBtn');
+    const moreMenu = document.getElementById('moreMenu');
+    if (moreMenuBtn && moreMenu) {
+      moreMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = !moreMenu.hidden;
+        moreMenu.hidden = isOpen;
+        moreMenuBtn.setAttribute('aria-expanded', String(!isOpen));
+      });
+      document.addEventListener('click', () => {
+        if (!moreMenu.hidden) {
+          moreMenu.hidden = true;
+          moreMenuBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+      moreMenu.querySelectorAll('[data-menu-action]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          moreMenu.hidden = true;
+          moreMenuBtn.setAttribute('aria-expanded', 'false');
+          const action = btn.dataset.menuAction;
+          if (action === 'export-jpg') exportImage('jpg');
+          else if (action === 'save-template') document.getElementById('saveTemplateBtn').click();
+          else if (action === 'load-sample') document.getElementById('loadSampleBtn').click();
+          else if (action === 'clear-all') document.getElementById('clearAllBtn').click();
+        });
+      });
+    }
+
+    // Mobile bottom sheet expand/collapse toggle
+    const sheetToggleBtn = document.getElementById('sheetToggleBtn');
+    const workspaceEl = document.getElementById('workspace');
+    if (sheetToggleBtn && workspaceEl) {
+      sheetToggleBtn.addEventListener('click', () => {
+        workspaceEl.classList.toggle('sheet-expanded');
+        setTimeout(syncOverlayBounds, 250);
+      });
+    }
 
     // Paste image from clipboard
     window.addEventListener('paste', (e) => {
@@ -673,6 +756,9 @@
     document.getElementById('exportJpgBtn').addEventListener('click', () => exportImage('jpg'));
 
     window.addEventListener('resize', syncOverlayBounds);
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(syncOverlayBounds).observe(canvas);
+    }
   }
 
   async function init() {

@@ -2,8 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WrapUp Studio — Reading & Media Collage Maker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Monthly Reads — Reading & Media Collage Maker</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -17,25 +20,39 @@
     <div class="brand">
       <span class="brand-icon">☽</span>
       <div>
-        <h1>WrapUp Studio</h1>
+        <h1>Monthly Reads</h1>
         <span class="brand-sub">Book &amp; Media Collage Maker</span>
       </div>
     </div>
 
     <div class="topbar-actions">
-      <button type="button" id="loadSampleBtn" class="btn btn-ghost">Load Sample</button>
-      <button type="button" id="clearAllBtn" class="btn btn-ghost">Clear Covers</button>
-      <button type="button" id="saveTemplateBtn" class="btn btn-secondary">Save Template</button>
+      <button type="button" id="loadSampleBtn" class="btn btn-ghost desktop-only">Load Sample</button>
+      <button type="button" id="clearAllBtn" class="btn btn-ghost desktop-only">Clear Covers</button>
+      <button type="button" id="saveTemplateBtn" class="btn btn-secondary desktop-only">Save Template</button>
       <div class="export-group">
-        <button type="button" id="exportPngBtn" class="btn btn-primary">Download PNG</button>
-        <button type="button" id="exportJpgBtn" class="btn btn-secondary" title="Export as JPG">JPG</button>
+        <button type="button" id="exportPngBtn" class="btn btn-primary">Download</button>
+        <button type="button" id="exportJpgBtn" class="btn btn-secondary desktop-only" title="Export as JPG">JPG</button>
+      </div>
+      <div class="more-menu-wrap mobile-only">
+        <button type="button" id="moreMenuBtn" class="btn btn-secondary btn-icon" aria-label="More actions" aria-expanded="false">⋯</button>
+        <div id="moreMenu" class="more-menu" hidden>
+          <button type="button" data-menu-action="export-jpg">Download JPG</button>
+          <button type="button" data-menu-action="save-template">Save Template</button>
+          <button type="button" data-menu-action="load-sample">Load Sample Covers</button>
+          <button type="button" data-menu-action="clear-all" class="danger">Clear All Covers</button>
+        </div>
       </div>
     </div>
   </header>
 
-  <main class="workspace">
-    <!-- Left Sidebar -->
-    <aside class="sidebar">
+  <main class="workspace" id="workspace">
+    <!-- Left Sidebar (Desktop) / Bottom Docked Editor Sheet (Mobile) -->
+    <aside class="sidebar" id="editorSheet">
+      <div class="sheet-header mobile-only">
+        <button type="button" id="sheetToggleBtn" class="sheet-handle-btn" aria-label="Expand or collapse editor panel">
+          <span class="sheet-handle"></span>
+        </button>
+      </div>
       <nav class="tabs" role="tablist">
         <button type="button" class="tab-btn active" data-tab="covers">Covers</button>
         <button type="button" class="tab-btn" data-tab="layout">Theme &amp; Grid</button>
@@ -206,20 +223,23 @@
         <span id="slotInspectorTitle" class="inspector-title">Slot 1 of 9</span>
         <div class="inspector-actions">
           <button type="button" id="uploadSlotBtn" class="btn btn-secondary btn-sm">
-            Upload Cover
+            Upload
+          </button>
+          <button type="button" id="swapSlotBtn" class="btn btn-secondary btn-sm" title="Tap another slot to swap positions">
+            Swap
           </button>
           <select id="slotRatingSelect" class="rating-select" title="Star rating for this slot">
-            <option value="0">No rating</option>
-            <option value="5">★★★★★ (5)</option>
-            <option value="4.5">★★★★½ (4.5)</option>
-            <option value="4">★★★★ (4)</option>
-            <option value="3.5">★★★½ (3.5)</option>
-            <option value="3">★★★ (3)</option>
-            <option value="2.5">★★½ (2.5)</option>
-            <option value="2">★★ (2)</option>
-            <option value="1">★ (1)</option>
+            <option value="0">★ Rate</option>
+            <option value="5">5 ★</option>
+            <option value="4.5">4.5 ★</option>
+            <option value="4">4 ★</option>
+            <option value="3.5">3.5 ★</option>
+            <option value="3">3 ★</option>
+            <option value="2.5">2.5 ★</option>
+            <option value="2">2 ★</option>
+            <option value="1">1 ★</option>
           </select>
-          <button type="button" id="clearSlotBtn" class="btn btn-ghost btn-sm">Remove</button>
+          <button type="button" id="clearSlotBtn" class="btn btn-ghost btn-sm" title="Remove cover">✕</button>
         </div>
       </div>
 
