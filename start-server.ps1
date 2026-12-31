@@ -107,6 +107,8 @@ try {
 
             $Ext = [System.IO.Path]::GetExtension($FullPath).ToLower()
             $Res.ContentType = if ($MimeTypes.ContainsKey($Ext)) { $MimeTypes[$Ext] } else { "application/octet-stream" }
+            $Res.Headers.Add("Cache-Control", "no-store, no-cache, must-revalidate")
+            $Res.Headers.Add("Pragma", "no-cache")
             $Bytes = [System.IO.File]::ReadAllBytes($FullPath)
             $Res.ContentLength64 = $Bytes.Length
             $Res.OutputStream.Write($Bytes, 0, $Bytes.Length)
