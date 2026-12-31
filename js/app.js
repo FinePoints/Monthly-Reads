@@ -675,6 +675,10 @@
           showTextOverlay: false,
           detectLabel: detected.label,
         };
+        if (detected.mode === 'boxes' || detected.mode === 'outlined') {
+          state.cornerRadius = 0;
+          syncFormControls();
+        }
         selectedSlot = 0;
         adjustSlotsMode = detected.mode === 'grid';
         render();

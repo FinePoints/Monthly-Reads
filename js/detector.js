@@ -79,6 +79,8 @@
     const minArea = W * H * (options.minAreaRatio || 0.014);
     const maxArea = W * H * (options.maxAreaRatio || 0.42);
     const minRect = options.minRectangularity || 0.74;
+    const colorData = options.colorData || null;
+    const maxColorDiff = options.maxColorDiff || 24;
     const visited = new Uint8Array(W * H);
     const queue = new Int32Array(W * H);
     const boxes = [];
@@ -88,6 +90,11 @@
         const idx = y * W + x;
         if (!mask[idx] || visited[idx]) continue;
 
+        const seedP = idx * 4;
+        const sR = colorData ? colorData[seedP] : 0;
+        const sG = colorData ? colorData[seedP + 1] : 0;
+        const sB = colorData ? colorData[seedP + 2] : 0;
+
         let head = 0;
         let tail = 0;
         queue[tail++] = idx;
@@ -96,6 +103,13 @@
         let minX = x, maxX = x, minY = y, maxY = y;
         let count = 0;
         let touchesBorder = false;
+
+        const canJoin = (n) => {
+          if (!mask[n] || visited[n]) return false;
+          if (!colorData) return true;
+          const np = n * 4;
+          return colorDist(colorData[np], colorData[np + 1], colorData[np + 2], sR, sG, sB) <= maxColorDiff;
+        };
 
         while (head < tail) {
           const cur = queue[head++];
@@ -113,19 +127,19 @@
           // 4-neighbors
           if (cx > 0) {
             const n = cur - 1;
-            if (mask[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
+            if (canJoin(n)) { visited[n] = 1; queue[tail++] = n; }
           }
           if (cx < W - 1) {
             const n = cur + 1;
-            if (mask[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
+            if (canJoin(n)) { visited[n] = 1; queue[tail++] = n; }
           }
           if (cy > 0) {
             const n = cur - W;
-            if (mask[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
+            if (canJoin(n)) { visited[n] = 1; queue[tail++] = n; }
           }
           if (cy < H - 1) {
             const n = cur + W;
-            if (mask[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
+            if (canJoin(n)) { visited[n] = 1; queue[tail++] = n; }
           }
         }
 
@@ -243,12 +257,22 @@
    * Analyzes an uploaded template HTMLImageElement and detects cover slot rectangles.
    * Returns { mode, label, drawBehind, slots: [{x,y,w,h}] } in normalized [0..1] coordinates.
    */
+  function expandBoxToCoverEdge(box, W, H, bleedPx = 1.5) {
+    const bx = bleedPx / W;
+    const by = bleedPx / H;
+    const x = Math.max(0, box.x - bx);
+    const y = Math.max(0, box.y - by);
+    const w = Math.min(1 - x, box.w + bx * 2);
+    const h = Math.min(1 - y, box.h + by * 2);
+    return { x, y, w, h, area: w * h };
+  }
+
   function detectTemplateSlots(img, options = {}) {
     const cols = options.cols || 3;
     const rows = options.rows || 3;
     const coverShape = options.coverShape || 'book';
 
-    const maxDim = 340;
+    const maxDim = 480;
     const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
     const W = Math.max(40, Math.round(img.naturalWidth * scale));
     const H = Math.max(40, Math.round(img.naturalHeight * scale));
@@ -278,18 +302,17 @@
           mode: 'transparent',
           label: `Auto-detected ${transparentSlots.length} transparent cutouts`,
           drawBehind: true,
-          slots: transparentSlots.map(({ x, y, w, h }) => ({ x, y, w, h })),
+          slots: transparentSlots
+            .map((b) => expandBoxToCoverEdge(b, W, H, 1.5))
+            .map(({ x, y, w, h }) => ({ x, y, w, h })),
         };
       }
     }
 
     // PASS 2: Solid / uniform placeholder boxes distinct from background
     const [bgR, bgG, bgB] = estimateBackgroundColor(data, W, H);
-    const edges = computeEdgeMap(data, W, H, 26);
-
     const boxMask = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) {
-      if (edges[i]) continue;
       const p = i * 4;
       if (data[p + 3] < 180) continue;
       if (colorDist(data[p], data[p + 1], data[p + 2], bgR, bgG, bgB) > 26) {
@@ -297,18 +320,23 @@
       }
     }
     const solidSlots = extractConnectedRects(boxMask, W, H, {
-      minRectangularity: 0.78,
+      minRectangularity: 0.82,
+      colorData: data,
+      maxColorDiff: 32,
     });
     if (solidSlots.length >= 2) {
       return {
         mode: 'boxes',
         label: `Auto-detected ${solidSlots.length} placeholder boxes`,
         drawBehind: false,
-        slots: solidSlots.map(({ x, y, w, h }) => ({ x, y, w, h })),
+        slots: solidSlots
+          .map((b) => expandBoxToCoverEdge(b, W, H, 2.2))
+          .map(({ x, y, w, h }) => ({ x, y, w, h })),
       };
     }
 
     // PASS 3: Thin outlined rectangles on uniform background
+    const edges = computeEdgeMap(data, W, H, 26);
     // Flood-fill non-edge pixels from outer border; remaining enclosed non-edge rectangles are boxes!
     const nonEdge = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) nonEdge[i] = edges[i] ? 0 : 1;
