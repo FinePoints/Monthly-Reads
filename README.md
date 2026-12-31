@@ -16,3 +16,13 @@ powershell -ExecutionPolicy Bypass -File .\start-server.ps1
 ```
 
 Then open **http://localhost:8765/** in your browser.
+
+## Publishing asset changes
+
+After editing CSS or JavaScript, run `python3 scripts/version-assets.py` and commit
+the updated `index.html` with the assets. Each asset URL includes a version derived
+from its contents, so browsers fetch changed assets once they receive the new HTML.
+
+GitHub Pages can cache the HTML itself for up to 10 minutes. To bypass a stale
+page during a release check, open the site with a fresh query string such as
+`?release=<commit>`.
