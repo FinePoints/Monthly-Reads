@@ -10,8 +10,9 @@
     coverShape: 'book',
     cornerRadius: 0,
     showRatings: false,
+    showSpice: false,
     customTemplate: null, // { image, name, width, height, slots: [{x,y,w,h}], drawBehind, detectLabel }
-    items: [], // Array of { image, title, rating }
+    items: [], // Array of { image, title, rating, spice }
   };
 
   let state = loadDraft() || structuredClone(DEFAULT_STATE);
@@ -307,6 +308,7 @@
       swapSlotBtn.textContent = swapSourceSlot !== null ? 'Cancel' : 'Swap';
     }
     ratingSelect.value = item && item.rating ? String(item.rating) : '0';
+    document.getElementById('slotSpiceSelect').value = String(item?.spice || 0);
   }
 
   function updateCustomTemplateUI() {
@@ -370,6 +372,7 @@
       image: imageUrl,
       title: title || prev.title || `Cover ${index + 1}`,
       rating: prev.rating || 0,
+      spice: prev.spice || 0,
     };
     selectedSlot = findNextSlot(Math.min(index + 1, total - 1));
     render();
@@ -398,6 +401,7 @@
           image: dataUrl,
           title: file.name.replace(/\.[^/.]+$/, ''),
           rating: state.items[targetIdx]?.rating || 0,
+          spice: state.items[targetIdx]?.spice || 0,
         };
         selectedSlot = findNextSlot(Math.min(targetIdx + 1, total - 1));
         render();
@@ -405,6 +409,31 @@
       reader.readAsDataURL(file);
     });
     showToast(`Added ${Math.min(files.length, total - startIndex)} cover(s)`);
+  }
+
+  async function loadReadingListTemplate() {
+    const button = document.getElementById('readingListBtn');
+    button.disabled = true;
+    try {
+      const template = window.WrapUp.createReadingListTemplate();
+      await ensureImageLoaded(template.image);
+      if (!imageCache.has(template.image)) {
+        showToast('Could not load the built-in template.');
+        return;
+      }
+      state.customTemplate = template;
+      state.cols = 3;
+      state.rows = 3;
+      state.coverShape = 'book';
+      state.cornerRadius = 8;
+      selectedSlot = 0;
+      swapSourceSlot = null;
+      adjustSlotsMode = false;
+      syncFormControls();
+      render();
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function handleCustomTemplateFile(file) {
@@ -486,6 +515,7 @@
     document.getElementById('radiusInput').value = state.cornerRadius;
     document.getElementById('radiusVal').textContent = `${state.cornerRadius}px`;
     document.getElementById('showRatingsToggle').checked = Boolean(state.showRatings);
+    document.getElementById('showSpiceToggle').checked = Boolean(state.showSpice);
 
     document.querySelectorAll('[data-grid]').forEach((el) => {
       el.classList.toggle('active', el.dataset.grid === `${state.cols}x${state.rows}`);
@@ -605,7 +635,7 @@
       e.stopPropagation();
       triggerTemplateUpload();
     });
-    emptyState.addEventListener('click', triggerTemplateUpload);
+    document.getElementById('readingListBtn').addEventListener('click', loadReadingListTemplate);
     emptyState.addEventListener('dragover', (e) => {
       e.preventDefault();
       emptyState.classList.add('drag-over');
@@ -859,6 +889,21 @@
       if (val > 0 && !state.showRatings) {
         state.showRatings = true;
         document.getElementById('showRatingsToggle').checked = true;
+      }
+      render();
+    });
+
+    document.getElementById('showSpiceToggle').addEventListener('change', (e) => {
+      state.showSpice = e.target.checked;
+      render();
+    });
+
+    document.getElementById('slotSpiceSelect').addEventListener('change', (e) => {
+      const spice = Number(e.target.value);
+      state.items[selectedSlot] = { ...state.items[selectedSlot], spice };
+      if (spice > 0) {
+        state.showSpice = true;
+        document.getElementById('showSpiceToggle').checked = true;
       }
       render();
     });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#211019" />
+  <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Monthly Reads — Reading Template Filler</title>
@@ -13,7 +13,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=6088d789509a1950" />
+  <link rel="stylesheet" href="styles.css?v=59e4cd43b052894a" />
 </head>
 <body>
   <header class="topbar">
@@ -21,12 +21,12 @@
       <span class="brand-icon" aria-hidden="true">♥</span>
       <div>
         <h1>Monthly Reads</h1>
-        <span class="brand-sub">The After Dark Edition</span>
+        <span class="brand-sub">The Smut Shelf</span>
       </div>
     </div>
 
     <div class="topbar-actions">
-      <button type="button" id="topUploadTemplateBtn" class="btn btn-secondary desktop-only">Upload Template</button>
+      <button type="button" id="topUploadTemplateBtn" class="btn btn-secondary desktop-only">Use Your Own Template</button>
       <button type="button" id="clearAllBtn" class="btn btn-ghost desktop-only">Clear Covers</button>
       <button type="button" id="saveTemplateBtn" class="btn btn-secondary desktop-only">Save Template</button>
       <div class="export-group">
@@ -36,7 +36,7 @@
       <div class="more-menu-wrap mobile-only">
         <button type="button" id="moreMenuBtn" class="btn btn-secondary btn-icon" aria-label="More actions" aria-expanded="false">⋯</button>
         <div id="moreMenu" class="more-menu" hidden>
-          <button type="button" data-menu-action="upload-template">Upload Template</button>
+          <button type="button" data-menu-action="upload-template">Use Your Own Template</button>
           <button type="button" data-menu-action="export-jpg">Download JPG</button>
           <button type="button" data-menu-action="save-template">Save Template</button>
           <button type="button" data-menu-action="clear-all" class="danger">Clear All Covers</button>
@@ -100,7 +100,7 @@
           <div class="custom-template-card">
             <div class="template-upload-row">
               <button type="button" id="uploadTemplateBtn" class="btn btn-primary btn-sm">
-                Upload Template Image
+                Use Your Own Template
               </button>
               <button type="button" id="removeTemplateBtn" class="btn btn-ghost btn-sm" hidden>
                 Clear
@@ -195,6 +195,10 @@
                 <span>Covers behind PNG (for transparent cutouts)</span>
               </label>
               <label class="toggle-row small-toggle">
+                <input type="checkbox" id="showSpiceToggle" />
+                <span>Show spice ratings on covers</span>
+              </label>
+              <label class="toggle-row small-toggle">
                 <input type="checkbox" id="showRatingsToggle" />
                 <span>Show star rating badges on covers</span>
               </label>
@@ -231,6 +235,14 @@
             <option value="2">2 ★</option>
             <option value="1">1 ★</option>
           </select>
+          <select id="slotSpiceSelect" class="rating-select" aria-label="Spice rating">
+            <option value="0">🌶 Spice</option>
+            <option value="1">🌶 1 · Just a tease</option>
+            <option value="2">🌶 2 · Getting warm</option>
+            <option value="3">🌶 3 · Door wide open</option>
+            <option value="4">🌶 4 · Do not disturb</option>
+            <option value="5">🌶 5 · Absolutely filthy</option>
+          </select>
           <button type="button" id="clearSlotBtn" class="btn btn-ghost btn-sm" title="Remove cover">✕</button>
         </div>
       </div>
@@ -239,13 +251,16 @@
         <!-- Empty state when no template is uploaded yet -->
         <div id="emptyTemplateState" class="empty-template-state">
           <div class="empty-copy">
-            <h2>Your monthly <br /><em>wrap-up</em></h2>
-            <p>From slow burns to spicy favorites, give this month’s reads a place on the shelf. Start with a blank PNG or JPG template.</p>
-            <button type="button" id="emptyUploadBtn" class="btn btn-primary">Choose Template Image</button>
+            <h2>Filthy books. <br /><em>Excellent taste.</em></h2>
+            <p>Slow burns, bad decisions, and the books you swore you’d put down at midnight.</p>
+            <div class="template-choices">
+              <button type="button" id="emptyUploadBtn" class="btn btn-primary">Use Your Own Template</button>
+              <button type="button" id="readingListBtn" class="btn btn-secondary">Use Built-In Template</button>
+            </div>
           </div>
           <div class="book-art" aria-hidden="true">
             <span class="book book-back"></span>
-            <span class="book book-front"><span>♥</span></span>
+            <span class="book book-front"><span>FILTHY<br />LITTLE<br />READS</span><span class="book-kiss">💋</span></span>
           </div>
         </div>
 
@@ -263,8 +278,8 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
-  <script defer src="js/renderer.js?v=fa61493475a44696"></script>
+  <script defer src="js/renderer.js?v=85b905d98a368663"></script>
   <script defer src="js/search.js?v=ee0f1def94e2d3ca"></script>
-  <script defer src="js/app.js?v=d67477d4e428f612"></script>
+  <script defer src="js/app.js?v=30e65646ca7af350"></script>
 </body>
 </html>

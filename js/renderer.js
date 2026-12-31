@@ -76,6 +76,95 @@
     ctx.restore();
   }
 
+  function drawSpiceBadge(ctx, spice, { x, y, w, h }) {
+    const fontSize = Math.max(1, Math.min(h * 0.065, w / 7));
+    const width = fontSize * 6;
+    const height = fontSize * 1.65;
+    const left = x + (w - width) / 2;
+    const top = y + h * 0.04;
+
+    ctx.save();
+    ctx.fillStyle = '#72152c';
+    drawRoundedRect(ctx, left, top, width, height, height / 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff3ed';
+    ctx.font = `700 ${fontSize}px "DM Sans", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`SPICE ${spice}/5`, x + w / 2, top + height / 2, width - fontSize * 0.5);
+    ctx.restore();
+  }
+
+  function createReadingListTemplate() {
+    const background = document.createElement('canvas');
+    const width = background.width = 1080;
+    const height = background.height = 1920;
+    const ctx = background.getContext('2d');
+    const glow = ctx.createRadialGradient(540, 260, 30, 540, 650, 1260);
+    glow.addColorStop(0, '#941c39');
+    glow.addColorStop(0.5, '#420e21');
+    glow.addColorStop(1, '#18090e');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = '#e3a393';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(42, 42, width - 84, height - 84);
+    ctx.strokeStyle = '#9d5462';
+    ctx.strokeRect(55, 55, width - 110, height - 110);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffdacb';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText('M O N T H L Y   R E A D S', 540, 170);
+    const foil = ctx.createLinearGradient(0, 200, 0, 372);
+    foil.addColorStop(0, '#ffd4cb');
+    foil.addColorStop(0.55, '#ff889f');
+    foil.addColorStop(1, '#e74869');
+    ctx.fillStyle = foil;
+    ctx.font = 'italic 88px Georgia, serif';
+    ctx.fillText('My Filthy Little', 540, 275);
+    ctx.fillText('Reading List', 540, 365);
+
+    ctx.font = 'bold 44px sans-serif';
+    ctx.fillStyle = '#f4abb9';
+    ctx.fillText('X X X', 540, 1778);
+    ctx.save();
+    ctx.translate(587, 1755);
+    ctx.rotate(-0.25);
+    ctx.fillStyle = '#df2956';
+    ctx.beginPath();
+    ctx.moveTo(-45, 0);
+    ctx.bezierCurveTo(-26, -12, -15, -29, 0, -15);
+    ctx.bezierCurveTo(15, -29, 26, -12, 45, 0);
+    ctx.bezierCurveTo(19, 31, -19, 31, -45, 0);
+    ctx.fill();
+    ctx.strokeStyle = '#531127';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-38, 1);
+    ctx.quadraticCurveTo(0, 12, 38, 1);
+    ctx.stroke();
+    ctx.restore();
+
+    const slots = Array.from({ length: 9 }, (_, index) => {
+      const x = 126 + (index % 3) * 294;
+      const y = 408 + Math.floor(index / 3) * 414;
+      const w = 240;
+      const h = 360;
+      return { x: x / width, y: y / height, w: w / width, h: h / height };
+    });
+    return {
+      image: background.toDataURL('image/png'),
+      name: 'My Filthy Little Reading List',
+      width,
+      height,
+      slots,
+      drawBehind: false,
+      detectLabel: 'Built-in reading list · 9 cover slots',
+    };
+  }
+
   function computeLayout(state) {
     const tpl = state.customTemplate;
     if (!tpl || !tpl.image) return null;
@@ -143,6 +232,15 @@
       ctx.restore();
     };
 
+    const drawBadges = (item, slot) => {
+      if (state.showRatings && item.rating > 0) {
+        drawRatingBadge(ctx, item.rating, slot.x, slot.y, slot.w, slot.h);
+      }
+      if (state.showSpice && item.spice > 0) {
+        drawSpiceBadge(ctx, item.spice, slot);
+      }
+    };
+
     const drawOverlays = (slot) => {
       if (!options.showPlaceholders) return;
       ctx.save();
@@ -175,9 +273,9 @@
       }
       slots.forEach((slot) => {
         const item = items[slot.index];
-        if (item && item.image && state.showRatings && item.rating > 0) {
-          drawRatingBadge(ctx, item.rating, slot.x, slot.y, slot.w, slot.h);
-        } else if ((!item || !item.image) && options.showPlaceholders) {
+        if (item && item.image) {
+          drawBadges(item, slot);
+        } else if (options.showPlaceholders) {
           drawPlaceholder(slot);
         }
         drawOverlays(slot);
@@ -192,9 +290,7 @@
         const img = item && item.image ? imageCache.get(item.image) : null;
         if (img && img.complete && img.naturalWidth > 0) {
           drawCoverImage(ctx, img, slot.x, slot.y, slot.w, slot.h, cornerR);
-          if (state.showRatings && item.rating > 0) {
-            drawRatingBadge(ctx, item.rating, slot.x, slot.y, slot.w, slot.h);
-          }
+          drawBadges(item, slot);
         } else if (options.showPlaceholders) {
           drawPlaceholder(slot);
         }
@@ -205,6 +301,7 @@
     return layout;
   }
 
+  window.WrapUp.createReadingListTemplate = createReadingListTemplate;
   window.WrapUp.computeLayout = computeLayout;
   window.WrapUp.renderWrapUp = renderWrapUp;
 })();
