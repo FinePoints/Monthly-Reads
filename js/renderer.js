@@ -412,6 +412,32 @@
    * Computes layout geometry for both rendering and interactive hit-testing on the canvas.
    */
   function computeLayout(state) {
+    // Custom uploaded template mode
+    if (state.customTemplate && state.customTemplate.image) {
+      const tpl = state.customTemplate;
+      const natW = tpl.width || 1080;
+      const natH = tpl.height || 1920;
+      // Scale to crisp export resolution (max side 1920px, min side at least 1080px if upscaling small templates)
+      const maxSide = Math.max(natW, natH);
+      let scale = 1;
+      if (maxSide > 1920) scale = 1920 / maxSide;
+      else if (maxSide < 1200) scale = 1200 / maxSide;
+      const W = Math.round(natW * scale);
+      const H = Math.round(natH * scale);
+
+      const frame = { x: 0, y: 0, w: W, h: H };
+      const headerHeight = Math.round(H * 0.16);
+      const creditHeight = Math.round(H * 0.08);
+      const slots = (tpl.slots || []).map((s, index) => ({
+        index,
+        x: s.x * W,
+        y: s.y * H,
+        w: s.w * W,
+        h: s.h * H,
+      }));
+      return { W, H, frame, headerHeight, creditHeight, gridArea: frame, slots, isCustom: true };
+    }
+
     const ratio = window.WrapUp.ASPECT_RATIOS[state.aspectRatio] || window.WrapUp.ASPECT_RATIOS.story;
     const W = ratio.width;
     const H = ratio.height;
@@ -510,6 +536,134 @@
       slotBg: theme.slotBg,
       slotBorder: theme.slotBorder,
     };
+
+    // Custom Template Rendering Path
+    if (layout.isCustom && state.customTemplate) {
+      const tpl = state.customTemplate;
+      const tplImg = imageCache.get(tpl.image);
+      const scaleFactor = W / 1080;
+      const cornerR = Math.round((state.cornerRadius != null ? state.cornerRadius : 4) * scaleFactor);
+      const items = state.items || [];
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = state.customBg || '#0b0b0f';
+      ctx.fillRect(0, 0, W, H);
+
+      const drawSlotsLayer = (onlyCovers) => {
+        slots.forEach((slot) => {
+          const item = items[slot.index];
+          const img = item && item.image ? imageCache.get(item.image) : null;
+
+          ctx.save();
+          if (img && img.complete && img.naturalWidth > 0) {
+            drawCoverImage(ctx, img, slot.x, slot.y, slot.w, slot.h, cornerR);
+            if (!onlyCovers && state.showRatings && item.rating > 0) {
+              drawRatingBadge(ctx, item.rating, slot.x, slot.y, slot.w, slot.h, colors.accent);
+            }
+          } else if (!onlyCovers && options.showPlaceholders) {
+            drawRoundedRect(ctx, slot.x, slot.y, slot.w, slot.h, cornerR);
+            ctx.fillStyle = 'rgba(15, 17, 23, 0.55)';
+            ctx.fill();
+            ctx.setLineDash([8 * scaleFactor, 8 * scaleFactor]);
+            ctx.strokeStyle = colors.accent;
+            ctx.globalAlpha = 0.85;
+            ctx.lineWidth = 2.5 * scaleFactor;
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `600 ${Math.round(40 * scaleFactor)}px "DM Sans", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('+', slot.x + slot.w / 2, slot.y + slot.h / 2 - 12 * scaleFactor);
+            ctx.font = `600 ${Math.round(18 * scaleFactor)}px "DM Sans", sans-serif`;
+            ctx.fillText(`Slot ${slot.index + 1}`, slot.x + slot.w / 2, slot.y + slot.h / 2 + 22 * scaleFactor);
+          }
+
+          if (!onlyCovers && options.showPlaceholders && options.adjustMode) {
+            drawRoundedRect(ctx, slot.x, slot.y, slot.w, slot.h, cornerR);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 3 * scaleFactor;
+            ctx.stroke();
+          }
+
+          if (!onlyCovers && options.showPlaceholders && options.selectedIndex === slot.index) {
+            ctx.strokeStyle = '#60a5fa';
+            ctx.lineWidth = 5 * scaleFactor;
+            drawRoundedRect(ctx, slot.x - 3, slot.y - 3, slot.w + 6, slot.h + 6, cornerR + 3);
+            ctx.stroke();
+          }
+          ctx.restore();
+        });
+      };
+
+      if (tpl.drawBehind) {
+        drawSlotsLayer(true);
+        if (tplImg && tplImg.complete && tplImg.naturalWidth > 0) {
+          ctx.drawImage(tplImg, 0, 0, W, H);
+        }
+        // Draw ratings & editor indicators on top of PNG overlay
+        slots.forEach((slot) => {
+          const item = items[slot.index];
+          ctx.save();
+          if (item && item.image && state.showRatings && item.rating > 0) {
+            drawRatingBadge(ctx, item.rating, slot.x, slot.y, slot.w, slot.h, colors.accent);
+          } else if ((!item || !item.image) && options.showPlaceholders) {
+            drawRoundedRect(ctx, slot.x, slot.y, slot.w, slot.h, cornerR);
+            ctx.setLineDash([8 * scaleFactor, 8 * scaleFactor]);
+            ctx.strokeStyle = colors.accent;
+            ctx.lineWidth = 2.5 * scaleFactor;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `600 ${Math.round(36 * scaleFactor)}px "DM Sans", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`+${slot.index + 1}`, slot.x + slot.w / 2, slot.y + slot.h / 2);
+          }
+          if (options.showPlaceholders && options.adjustMode) {
+            drawRoundedRect(ctx, slot.x, slot.y, slot.w, slot.h, cornerR);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 3 * scaleFactor;
+            ctx.stroke();
+          }
+          if (options.showPlaceholders && options.selectedIndex === slot.index) {
+            ctx.strokeStyle = '#60a5fa';
+            ctx.lineWidth = 5 * scaleFactor;
+            drawRoundedRect(ctx, slot.x - 3, slot.y - 3, slot.w + 6, slot.h + 6, cornerR + 3);
+            ctx.stroke();
+          }
+          ctx.restore();
+        });
+      } else {
+        if (tplImg && tplImg.complete && tplImg.naturalWidth > 0) {
+          ctx.drawImage(tplImg, 0, 0, W, H);
+        }
+        drawSlotsLayer(false);
+      }
+
+      // Optional text overlay on custom template
+      if (tpl.showTextOverlay) {
+        const titleSize = Math.round(104 * fonts.titleScale * scaleFactor);
+        const subSize = Math.round(32 * scaleFactor);
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (state.title && state.title.trim()) {
+          ctx.fillStyle = colors.text;
+          ctx.font = `${fonts.titleWeight} ${titleSize}px ${fonts.title}`;
+          ctx.fillText(state.title.trim(), W / 2, H * 0.08, W * 0.75);
+        }
+        if (state.subtitle && state.subtitle.trim()) {
+          ctx.fillStyle = colors.subtext;
+          ctx.font = `600 ${subSize}px ${fonts.subtitle}`;
+          drawSpacedText(ctx, state.subtitle.trim().toUpperCase(), W / 2, H * 0.135, Math.round(4 * scaleFactor));
+        }
+        ctx.restore();
+      }
+
+      return layout;
+    }
 
     // 1. Background
     if (theme.bgType === 'gradient' && !state.customBg) {

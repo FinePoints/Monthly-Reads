@@ -21,12 +21,14 @@
     customAccent: '',
     customText: '',
     showRatings: false,
+    customTemplate: null, // { image, name, width, height, slots: [{x,y,w,h}], drawBehind, showTextOverlay, detectLabel }
     items: [], // Array of { image, title, rating }
   };
 
   let state = loadDraft() || structuredClone(DEFAULT_STATE);
   let selectedSlot = 0;
   let swapSourceSlot = null;
+  let adjustSlotsMode = false;
   let activeMediaType = 'books';
   let dragSourceSlot = null;
   let lastLayout = null;
@@ -140,8 +142,18 @@
       .catch(() => {});
   }
 
+  function getTotalSlots() {
+    if (state.customTemplate && Array.isArray(state.customTemplate.slots)) {
+      return state.customTemplate.slots.length;
+    }
+    return state.cols * state.rows;
+  }
+
   async function preloadAllImages() {
     const urls = (state.items || []).map((it) => it && it.image).filter(Boolean);
+    if (state.customTemplate && state.customTemplate.image) {
+      urls.push(state.customTemplate.image);
+    }
     await Promise.all(urls.map(ensureImageLoaded));
   }
 
@@ -149,9 +161,11 @@
     lastLayout = window.WrapUp.renderWrapUp(canvas, state, imageCache, {
       showPlaceholders: true,
       selectedIndex: selectedSlot,
+      adjustMode: adjustSlotsMode && Boolean(state.customTemplate),
     });
     syncOverlaySlots();
     updateSlotInspector();
+    updateCustomTemplateUI();
     saveDraft();
   }
 
@@ -171,14 +185,86 @@
     slots.forEach((slot) => {
       const item = state.items[slot.index];
       const div = document.createElement('div');
-      div.className = 'slot-hit' + (slot.index === selectedSlot ? ' selected' : '') + (item && item.image ? ' filled' : '');
+      const isAdjust = adjustSlotsMode && Boolean(state.customTemplate);
+      div.className =
+        'slot-hit' +
+        (slot.index === selectedSlot ? ' selected' : '') +
+        (item && item.image ? ' filled' : '') +
+        (isAdjust ? ' adjust-mode' : '');
       div.style.left = `${(slot.x / W) * 100}%`;
       div.style.top = `${(slot.y / H) * 100}%`;
       div.style.width = `${(slot.w / W) * 100}%`;
       div.style.height = `${(slot.h / H) * 100}%`;
       div.dataset.index = String(slot.index);
-      div.draggable = Boolean(item && item.image);
-      div.title = item && item.title ? `${item.title} (Drag to reorder)` : `Slot ${slot.index + 1} — Click to select or drop image`;
+      div.draggable = !isAdjust && Boolean(item && item.image);
+      div.title = isAdjust
+        ? `Slot ${slot.index + 1} — Drag to move, drag corner to resize`
+        : item && item.title
+        ? `${item.title} (Drag to reorder)`
+        : `Slot ${slot.index + 1} — Click to select or drop image`;
+
+      if (isAdjust) {
+        // Drag to move slot
+        div.addEventListener('pointerdown', (e) => {
+          if (e.target.classList.contains('slot-resize-handle')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          selectedSlot = slot.index;
+          const rect = slotOverlay.getBoundingClientRect();
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const tplSlot = state.customTemplate.slots[slot.index];
+          const origX = tplSlot.x;
+          const origY = tplSlot.y;
+
+          const onMove = (ev) => {
+            const dx = (ev.clientX - startX) / rect.width;
+            const dy = (ev.clientY - startY) / rect.height;
+            tplSlot.x = Math.max(0, Math.min(1 - tplSlot.w, origX + dx));
+            tplSlot.y = Math.max(0, Math.min(1 - tplSlot.h, origY + dy));
+            render();
+          };
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+          render();
+        });
+
+        // Corner handle to resize slot
+        const handle = document.createElement('div');
+        handle.className = 'slot-resize-handle';
+        handle.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          selectedSlot = slot.index;
+          const rect = slotOverlay.getBoundingClientRect();
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const tplSlot = state.customTemplate.slots[slot.index];
+          const origW = tplSlot.w;
+          const origH = tplSlot.h;
+
+          const onMove = (ev) => {
+            const dx = (ev.clientX - startX) / rect.width;
+            const dy = (ev.clientY - startY) / rect.height;
+            tplSlot.w = Math.max(0.05, Math.min(1 - tplSlot.x, origW + dx));
+            tplSlot.h = Math.max(0.05, Math.min(1 - tplSlot.y, origH + dy));
+            render();
+          };
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+        div.appendChild(handle);
+        slotOverlay.appendChild(div);
+        return;
+      }
 
       div.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -249,12 +335,14 @@
     const clearSlotBtn = document.getElementById('clearSlotBtn');
     const swapSlotBtn = document.getElementById('swapSlotBtn');
     const ratingSelect = document.getElementById('slotRatingSelect');
-    const totalSlots = state.cols * state.rows;
-    if (selectedSlot >= totalSlots) selectedSlot = 0;
+    const totalSlots = getTotalSlots();
+    if (selectedSlot >= totalSlots) selectedSlot = Math.max(0, totalSlots - 1);
 
     const item = state.items[selectedSlot];
     if (swapSourceSlot !== null) {
       slotLabel.textContent = `Tap a slot to swap with #${swapSourceSlot + 1}`;
+    } else if (adjustSlotsMode && state.customTemplate) {
+      slotLabel.textContent = `Adjusting Slot ${selectedSlot + 1} (drag to move/resize)`;
     } else {
       slotLabel.textContent = item && item.title
         ? `Slot ${selectedSlot + 1}: ${item.title}`
@@ -268,8 +356,33 @@
     ratingSelect.value = item && item.rating ? String(item.rating) : '0';
   }
 
+  function updateCustomTemplateUI() {
+    const controls = document.getElementById('customTemplateControls');
+    const removeBtn = document.getElementById('removeTemplateBtn');
+    const statusEl = document.getElementById('templateDetectStatus');
+    const adjustBtn = document.getElementById('adjustSlotsBtn');
+    const drawBehindToggle = document.getElementById('drawBehindToggle');
+    const textOverlayToggle = document.getElementById('tplTextOverlayToggle');
+    if (!controls) return;
+
+    const tpl = state.customTemplate;
+    controls.hidden = !tpl;
+    if (removeBtn) removeBtn.hidden = !tpl;
+    if (tpl) {
+      statusEl.textContent = `${tpl.name || 'Custom template'}: ${tpl.detectLabel || `${tpl.slots.length} slots`}`;
+      if (adjustBtn) {
+        adjustBtn.classList.toggle('swap-active', adjustSlotsMode);
+        adjustBtn.textContent = adjustSlotsMode ? 'Done Adjusting' : 'Adjust Slots';
+      }
+      if (drawBehindToggle) drawBehindToggle.checked = Boolean(tpl.drawBehind);
+      if (textOverlayToggle) textOverlayToggle.checked = Boolean(tpl.showTextOverlay);
+    } else {
+      statusEl.textContent = 'Upload any blank template (PNG/JPG) — cover slots will be auto-detected.';
+    }
+  }
+
   function findNextSlot(startIndex) {
-    const total = state.cols * state.rows;
+    const total = getTotalSlots();
     if (!state.items[startIndex] || !state.items[startIndex].image) return startIndex;
     for (let i = 0; i < total; i++) {
       if (!state.items[i] || !state.items[i].image) return i;
@@ -278,7 +391,7 @@
   }
 
   async function setSlotItem(index, imageUrl, title = '') {
-    const total = state.cols * state.rows;
+    const total = getTotalSlots();
     if (index < 0 || index >= total) return;
     await ensureImageLoaded(imageUrl);
     const prev = state.items[index] || {};
@@ -299,7 +412,7 @@
       showToast('Please select image files (PNG, JPG, WebP).');
       return;
     }
-    const total = state.cols * state.rows;
+    const total = getTotalSlots();
     let cursor = startIndex;
 
     files.forEach((file) => {
@@ -372,6 +485,8 @@
         </div>
       `;
       btn.addEventListener('click', () => {
+        state.customTemplate = null;
+        adjustSlotsMode = false;
         state.theme = t.id;
         state.customBg = '';
         state.customAccent = '';
@@ -496,6 +611,143 @@
   }
 
   function bindEvents() {
+    // Custom Template Upload & Auto-Detect
+    const uploadTemplateBtn = document.getElementById('uploadTemplateBtn');
+    const customTemplateInput = document.getElementById('customTemplateInput');
+    const removeTemplateBtn = document.getElementById('removeTemplateBtn');
+
+    function handleCustomTemplateFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Please select an image file (PNG or JPG).');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const dataUrl = ev.target.result;
+        await ensureImageLoaded(dataUrl);
+        const img = imageCache.get(dataUrl);
+        if (!img) {
+          showToast('Could not load template image.');
+          return;
+        }
+        const detected = window.WrapUp.detectTemplateSlots(img, {
+          cols: state.cols,
+          rows: state.rows,
+          coverShape: state.coverShape,
+        });
+        state.customTemplate = {
+          image: dataUrl,
+          name: file.name,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          slots: detected.slots,
+          drawBehind: detected.drawBehind,
+          showTextOverlay: false,
+          detectLabel: detected.label,
+        };
+        selectedSlot = 0;
+        adjustSlotsMode = detected.mode === 'grid';
+        render();
+        showToast(detected.label, 3500);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    if (uploadTemplateBtn && customTemplateInput) {
+      uploadTemplateBtn.addEventListener('click', () => customTemplateInput.click());
+      customTemplateInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleCustomTemplateFile(e.target.files[0]);
+        }
+        customTemplateInput.value = '';
+      });
+    }
+
+    if (removeTemplateBtn) {
+      removeTemplateBtn.addEventListener('click', () => {
+        state.customTemplate = null;
+        adjustSlotsMode = false;
+        render();
+        showToast('Switched back to built-in themes');
+      });
+    }
+
+    const adjustSlotsBtn = document.getElementById('adjustSlotsBtn');
+    if (adjustSlotsBtn) {
+      adjustSlotsBtn.addEventListener('click', () => {
+        adjustSlotsMode = !adjustSlotsMode;
+        swapSourceSlot = null;
+        render();
+      });
+    }
+
+    const redetectSlotsBtn = document.getElementById('redetectSlotsBtn');
+    if (redetectSlotsBtn) {
+      redetectSlotsBtn.addEventListener('click', () => {
+        if (!state.customTemplate) return;
+        const img = imageCache.get(state.customTemplate.image);
+        if (!img) return;
+        const detected = window.WrapUp.detectTemplateSlots(img, {
+          cols: state.cols,
+          rows: state.rows,
+          coverShape: state.coverShape,
+        });
+        state.customTemplate.slots = detected.slots;
+        state.customTemplate.drawBehind = detected.drawBehind;
+        state.customTemplate.detectLabel = detected.label;
+        render();
+        showToast(detected.label);
+      });
+    }
+
+    const addSlotBtn = document.getElementById('addSlotBtn');
+    if (addSlotBtn) {
+      addSlotBtn.addEventListener('click', () => {
+        if (!state.customTemplate) return;
+        const ref = state.customTemplate.slots[selectedSlot] || state.customTemplate.slots[0] || { x: 0.1, y: 0.2, w: 0.24, h: 0.2 };
+        state.customTemplate.slots.push({
+          x: Math.min(0.75, ref.x + 0.04),
+          y: Math.min(0.75, ref.y + 0.04),
+          w: ref.w,
+          h: ref.h,
+        });
+        selectedSlot = state.customTemplate.slots.length - 1;
+        adjustSlotsMode = true;
+        render();
+        showToast(`Added Slot ${selectedSlot + 1} — drag to position`);
+      });
+    }
+
+    const deleteSlotBtn = document.getElementById('deleteSlotBtn');
+    if (deleteSlotBtn) {
+      deleteSlotBtn.addEventListener('click', () => {
+        if (!state.customTemplate || state.customTemplate.slots.length <= 1) return;
+        state.customTemplate.slots.splice(selectedSlot, 1);
+        state.items.splice(selectedSlot, 1);
+        selectedSlot = Math.max(0, selectedSlot - 1);
+        render();
+        showToast('Removed slot');
+      });
+    }
+
+    const drawBehindToggle = document.getElementById('drawBehindToggle');
+    if (drawBehindToggle) {
+      drawBehindToggle.addEventListener('change', (e) => {
+        if (!state.customTemplate) return;
+        state.customTemplate.drawBehind = e.target.checked;
+        render();
+      });
+    }
+
+    const tplTextOverlayToggle = document.getElementById('tplTextOverlayToggle');
+    if (tplTextOverlayToggle) {
+      tplTextOverlayToggle.addEventListener('change', (e) => {
+        if (!state.customTemplate) return;
+        state.customTemplate.showTextOverlay = e.target.checked;
+        render();
+      });
+    }
+
     // Sidebar tabs
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {

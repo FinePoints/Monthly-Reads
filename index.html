@@ -97,6 +97,40 @@
       <!-- TAB 2: THEME & GRID -->
       <section id="tab-layout" class="tab-panel">
         <div class="panel-group">
+          <label class="group-label">Upload Your Own Template</label>
+          <div class="custom-template-card">
+            <div class="template-upload-row">
+              <button type="button" id="uploadTemplateBtn" class="btn btn-primary btn-sm">
+                Upload Template Image
+              </button>
+              <button type="button" id="removeTemplateBtn" class="btn btn-ghost btn-sm" hidden>
+                Use Built-in
+              </button>
+            </div>
+            <input type="file" id="customTemplateInput" accept="image/*" hidden />
+            <p id="templateDetectStatus" class="muted-hint">
+              Upload any blank template (PNG/JPG) — cover slots will be auto-detected.
+            </p>
+            <div id="customTemplateControls" class="custom-tpl-controls" hidden>
+              <div class="template-actions-row">
+                <button type="button" id="adjustSlotsBtn" class="btn btn-secondary btn-sm">Adjust Slots</button>
+                <button type="button" id="redetectSlotsBtn" class="btn btn-secondary btn-sm">Re-detect</button>
+                <button type="button" id="addSlotBtn" class="btn btn-secondary btn-sm">+ Slot</button>
+                <button type="button" id="deleteSlotBtn" class="btn btn-ghost btn-sm">Delete Slot</button>
+              </div>
+              <label class="toggle-row small-toggle">
+                <input type="checkbox" id="drawBehindToggle" />
+                <span>Covers behind PNG (for transparent cutouts)</span>
+              </label>
+              <label class="toggle-row small-toggle">
+                <input type="checkbox" id="tplTextOverlayToggle" />
+                <span>Show title &amp; subtitle overlay</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-group">
           <label class="group-label">Aesthetic Frame &amp; Theme</label>
           <div id="themeGrid" class="theme-grid"></div>
         </div>
@@ -258,6 +292,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script defer src="js/themes.js"></script>
+  <script defer src="js/detector.js"></script>
   <script defer src="js/renderer.js"></script>
   <script defer src="js/search.js"></script>
   <script defer src="js/app.js"></script>
