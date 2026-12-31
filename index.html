@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="monthly-reads-version" content="9aa45f7c27204757" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -13,7 +14,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=59e4cd43b052894a" />
+  <link rel="stylesheet" href="styles.css?v=3dda40a2bee4f0ce" />
 </head>
 <body>
   <header class="topbar">
@@ -275,8 +276,11 @@
     </section>
   </main>
 
+  <button type="button" class="btn btn-primary app-update" id="appUpdateBtn" hidden>Update available · Reload</button>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script defer src="js/updates.js?v=e7ace54f185eaf86"></script>
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
   <script defer src="js/renderer.js?v=85b905d98a368663"></script>
   <script defer src="js/search.js?v=ee0f1def94e2d3ca"></script>

@@ -19,10 +19,11 @@ Then open **http://localhost:8765/** in your browser.
 
 ## Publishing asset changes
 
-After editing CSS or JavaScript, run `python3 scripts/version-assets.py` and commit
-the updated `index.html` with the assets. Each asset URL includes a version derived
-from its contents, so browsers fetch changed assets once they receive the new HTML.
+After editing HTML, CSS, or JavaScript, run `python3 scripts/version-assets.py`
+and commit the updated `index.html` with the changes. The script versions local
+asset URLs and the page itself from their contents.
 
-GitHub Pages can cache the HTML itself for up to 10 minutes. To bypass a stale
-page during a release check, open the site with a fresh query string such as
-`?release=<commit>`.
+The app checks for a fresh copy of the HTML when opened and hourly while active.
+When it finds a different release, select **Update available · Reload**. Visitors
+still running a release from before the update checker was added may need to
+open the site once with a fresh query string such as `?release=<commit>`.

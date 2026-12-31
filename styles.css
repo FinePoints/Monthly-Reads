@@ -1193,9 +1193,28 @@ body {
   .empty-template-state {
     grid-template-columns: 1fr;
   }
+}
 
-  .book-art {
-    display: none;
+@media (max-width: 520px) and (min-height: 561px) {
+  .workspace:not(.sheet-expanded) .empty-template-state {
+    --mobile-book-size: clamp(76px, 25vw, 116px);
+    position: relative;
+  }
+
+  .workspace:not(.sheet-expanded) .empty-copy :is(h2, p) {
+    padding-inline-end: calc(var(--mobile-book-size) + 8px);
+  }
+
+  .workspace:not(.sheet-expanded) .book-art {
+    position: absolute;
+    inset-block-start: 14px;
+    inset-inline-end: 12px;
+    width: var(--mobile-book-size);
+    pointer-events: none;
+  }
+
+  .workspace:not(.sheet-expanded) .book-front {
+    font-size: clamp(9px, 2.7vw, 13px);
   }
 }
 
@@ -1220,5 +1239,20 @@ body {
 @media (max-width: 520px) {
   #slotSpiceSelect {
     max-width: 8.25rem;
+  }
+}
+
+.app-update {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  z-index: 80;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+}
+
+@media (max-width: 900px) {
+  .app-update {
+    top: 60px;
+    right: 12px;
   }
 }
