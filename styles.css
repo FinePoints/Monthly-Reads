@@ -1251,3 +1251,29 @@ body {
     padding-block: 8px;
   }
 }
+
+.install-banner {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.install-banner[hidden] {
+  display: none;
+}
+
+.install-banner .btn {
+  flex-shrink: 0;
+}
+
+body:has(.install-banner:not([hidden])) .app-update {
+  top: auto;
+  bottom: 16px;
+}

@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "Monthly Reads",
+  "short_name": "Monthly Reads",
+  "description": "Create a monthly reading wrap-up with your favorite covers.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#11070c",
+  "background_color": "#11070c",
+  "icons": [
+    {
+      "src": "assets/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

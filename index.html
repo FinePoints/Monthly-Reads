@@ -3,10 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="cd3b513f8056777f" />
+  <meta name="monthly-reads-version" content="4717ee2cc70b043f" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Monthly Reads" />
+  <link rel="icon" href="assets/favicon.ico?v=4b4ddf8efc33453b" sizes="16x16 32x32 48x48" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=8761600ec8da3a4a" sizes="180x180" />
+  <link rel="manifest" href="manifest.webmanifest?v=c0171073b7827320" />
   <title>Monthly Reads — Reading Template Filler</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,9 +18,14 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=c0f5214aaff0537c" />
+  <link rel="stylesheet" href="styles.css?v=9bdf8616206a4b5f" />
 </head>
 <body>
+  <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
+    <span id="installMessage">Add Monthly Reads to your home screen.</span>
+    <button type="button" class="btn btn-primary btn-sm" id="installAppBtn">Install</button>
+    <button type="button" class="btn btn-ghost btn-icon" id="dismissInstallBtn" aria-label="Dismiss install banner">×</button>
+  </aside>
   <header class="topbar">
     <div class="brand">
       <span class="brand-icon" aria-hidden="true">♥</span>
@@ -282,6 +291,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script defer src="js/install.js?v=c44ec7b6b6502f00"></script>
   <script defer src="js/updates.js?v=e7ace54f185eaf86"></script>
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
   <script defer src="js/renderer.js?v=85b905d98a368663"></script>
