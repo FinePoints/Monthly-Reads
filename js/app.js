@@ -22,6 +22,7 @@
   let activeMediaType = 'books';
   let dragSourceSlot = null;
   let lastLayout = null;
+  let saveDownloadedWrapUp;
   const imageCache = new Map();
 
   const canvas = document.getElementById('previewCanvas');
@@ -504,7 +505,18 @@
       link.download = `${base || 'monthly-reads'}-filled.${format}`;
       link.href = dataUrl;
       link.click();
-      showToast(`Exported ${exportCanvas.width}×${exportCanvas.height} ${format.toUpperCase()}!`);
+      const items = state.items.slice(0, getTotalSlots()).filter((item) => item?.image);
+      saveDownloadedWrapUp({
+        dataUrl,
+        items,
+        title: state.customTemplate.name || 'Monthly wrap-up',
+        filename: link.download,
+        width: exportCanvas.width,
+        height: exportCanvas.height,
+      }).then(
+        () => showToast('Downloaded and saved to Library.'),
+        () => showToast('Download started. Could not save a copy to Library.', 5000)
+      );
     } catch (err) {
       console.error(err);
       showToast(
@@ -631,16 +643,7 @@
   }
 
   function bindEvents() {
-    window.WrapUp.bindLibrary({
-      captureWrapUp: async () => {
-        if (!state.customTemplate?.image) return null;
-        const title = state.customTemplate.name || 'Monthly wrap-up';
-        const canvas = renderFinishedImage();
-        const image = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-        if (!image) throw new Error('Could not render wrap-up');
-        return { title, image, width: canvas.width, height: canvas.height };
-      },
-      getReads: () => state.items.slice(0, getTotalSlots()).filter((item) => item?.image),
+    saveDownloadedWrapUp = window.WrapUp.bindLibrary({
       addToWrapUp: async (read) => {
         if (!getTotalSlots()) {
           showToast('Choose a template before adding a book.');

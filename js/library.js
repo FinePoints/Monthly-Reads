@@ -11,12 +11,12 @@
     });
   }
 
-  async function transact(mode, operation, storeName = 'reads') {
+  async function transact(mode, operation, stores = 'reads') {
     const db = await openLibrary();
     try {
       return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(storeName, mode);
-        const result = operation(transaction.objectStore(storeName));
+        const transaction = db.transaction(stores, mode);
+        const result = operation(typeof stores === 'string' ? transaction.objectStore(stores) : transaction);
         transaction.oncomplete = () => resolve(result?.result);
         transaction.onabort = () => reject(transaction.error);
       });
@@ -59,8 +59,7 @@
     });
   }
 
-  function bindWrapUpImages(captureWrapUp) {
-    const save = document.getElementById('saveWrapUpImageBtn');
+  function bindWrapUpImages() {
     const status = document.getElementById('wrapUpImageStatus');
     const grid = document.getElementById('savedWrapUpImages');
     let imageUrls = [];
@@ -71,7 +70,7 @@
         saved.sort((a, b) => b.savedAt - a.savedAt || b.id - a.id);
         imageUrls.forEach((url) => URL.revokeObjectURL(url));
         imageUrls = [];
-        status.textContent = saved.length ? 'Saved on this device.' : 'No finished images saved yet.';
+        status.textContent = saved.length ? 'Saved on this device.' : 'Download a finished wrap-up to save it here.';
         grid.replaceChildren(...saved.map((entry) => {
           const card = document.createElement('article');
           card.className = 'library-card';
@@ -88,13 +87,13 @@
           const download = document.createElement('a');
           download.className = 'btn btn-secondary btn-sm library-download';
           download.href = url;
-          download.download = `monthly-reads-wrap-up-${entry.id}.png`;
-          download.textContent = 'Download PNG';
+          download.download = entry.filename || `monthly-reads-wrap-up-${entry.id}.png`;
+          download.textContent = entry.image.type === 'image/jpeg' ? 'Download JPG' : 'Download PNG';
           const remove = document.createElement('button');
           remove.type = 'button';
           remove.className = 'btn btn-ghost btn-sm';
-          remove.textContent = 'Remove';
-          remove.setAttribute('aria-label', `Remove saved image for ${entry.title}`);
+          remove.textContent = 'Delete';
+          remove.setAttribute('aria-label', `Delete saved image for ${entry.title}`);
           remove.addEventListener('click', async () => {
             if (!window.confirm('Remove this finished image from your library?')) return;
             try {
@@ -113,32 +112,11 @@
     }
 
     document.querySelector('[data-tab="library"]').addEventListener('click', refreshImages);
-    save.addEventListener('click', async () => {
-      save.disabled = true;
-      try {
-        const finished = await captureWrapUp();
-        if (!finished) {
-          status.textContent = 'Choose a template before saving an image.';
-          return;
-        }
-        await transact('readwrite', (store) => {
-          store.add({ ...finished, savedAt: Date.now() });
-        }, 'wrapUpImages');
-        await refreshImages();
-        status.textContent = 'Finished PNG saved to your library.';
-      } catch (error) {
-        status.textContent = error.name === 'SecurityError'
-          ? 'An online cover blocked image saving. Try uploading that cover as a file.'
-          : 'Could not save the image. Check that browser storage is available.';
-      } finally {
-        save.disabled = false;
-      }
-    });
+    return refreshImages;
   }
 
-  function bindLibrary({ getReads, addToWrapUp, captureWrapUp }) {
-    bindWrapUpImages(captureWrapUp);
-    const save = document.getElementById('saveReadsBtn');
+  function bindLibrary({ addToWrapUp }) {
+    const refreshImages = bindWrapUpImages();
     const exportButton = document.getElementById('exportLibraryBtn');
     const importButton = document.getElementById('importLibraryBtn');
     const importInput = document.getElementById('importLibraryInput');
@@ -151,7 +129,7 @@
       const query = search.value.trim().toLowerCase();
       const visible = reads.filter((read) => read.title.toLowerCase().includes(query));
       status.textContent = !reads.length
-        ? 'Your library is empty. Add covers to a wrap-up, then save it here.'
+        ? 'Your library is empty. Download a wrap-up to save its reads here.'
         : visible.length
           ? `${visible.length} ${visible.length === 1 ? 'read' : 'reads'} · Saved on this device`
           : 'No matching reads.';
@@ -184,8 +162,8 @@
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'btn btn-ghost btn-sm';
-        remove.textContent = 'Remove';
-        remove.setAttribute('aria-label', `Remove ${read.title} from library`);
+        remove.textContent = 'Delete';
+        remove.setAttribute('aria-label', `Delete ${read.title} from library`);
         remove.addEventListener('click', async () => {
           if (!window.confirm(`Remove “${read.title}” from your library?`)) return;
           try {
@@ -288,28 +266,22 @@
       }
     });
 
-    save.addEventListener('click', async () => {
-      const items = getReads();
-      if (!items.length) {
-        status.textContent = 'Add at least one cover to your wrap-up first.';
-        return;
+    return async function saveDownloadedWrapUp({ dataUrl, items, ...details }) {
+      const [records, image] = await Promise.all([
+        Promise.all(items.map(makeRecord)),
+        fetch(dataUrl).then((response) => response.blob()),
+      ]);
+      await transact('readwrite', (transaction) => {
+        const readStore = transaction.objectStore('reads');
+        records.forEach((record) => readStore.put(record));
+        transaction.objectStore('wrapUpImages').add({ ...details, image, savedAt: Date.now() });
+      }, ['reads', 'wrapUpImages']);
+
+      if (document.getElementById('tab-library').classList.contains('active')) {
+        await Promise.all([refresh(), refreshImages()]);
       }
-      save.disabled = true;
-      try {
-        const records = await Promise.all(items.map(makeRecord));
-        await transact('readwrite', (store) => {
-          records.forEach((record) => store.put(record));
-        });
-        search.value = '';
-        await refresh();
-      } catch {
-        status.textContent = 'Could not save your reads. Check that browser storage is available.';
-      } finally {
-        save.disabled = false;
-      }
-    });
+    };
   }
 
-  window.WrapUp = window.WrapUp || {};
   window.WrapUp.bindLibrary = bindLibrary;
 })();
