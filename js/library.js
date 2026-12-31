@@ -35,102 +35,346 @@
     db.onversionchange = () => db.close();
     return {
       load: () => runTransaction(db, 'readonly', (store) => store.get('current'), 'drafts'),
-      save: (draft) => runTransaction(db, 'readwrite', (store) => store.put(draft, 'current'), 'drafts'),
+      save: (draft) => runTransaction(db, 'readwrite', (store) => {
+        store.put(draft, 'current');
+        if (draft.id) store.put(draft, draft.id);
+      }, 'drafts'),
+      list: async () => {
+        const drafts = await runTransaction(db, 'readonly', (store) => store.getAll(), 'drafts');
+        const unique = new Map(drafts.filter((draft) => draft.id).map((draft) => [draft.id, draft]));
+        return [...unique.values()].sort((a, b) => b.savedAt - a.savedAt);
+      },
     };
+  }
+
+  function hex(bytes) {
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   }
 
   async function makeRecord(item) {
     const bytes = new TextEncoder().encode(item.image);
     const hash = await crypto.subtle.digest('SHA-256', bytes);
-    const id = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const id = hex(new Uint8Array(hash));
     return {
       id,
       image: item.image,
       title: item.title || 'Untitled read',
+      author: item.author || '',
       rating: item.rating || 0,
       spice: item.spice || 0,
       savedAt: Date.now(),
     };
   }
 
-  function parseBackup(text) {
-    const backup = JSON.parse(text);
-    if (backup?.format !== 'monthly-reads-library' || backup.version !== 1 || !Array.isArray(backup.reads)) {
-      throw new Error('Unsupported library backup');
-    }
+  const backupStores = ['reads', 'drafts', 'wrapUpImages'];
+  const validMonth = (value) => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  const validDate = (value) => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+  const validTimestamp = (value) => Number.isFinite(value) && value >= 0 && value <= 253402300799999;
+  const validImage = (value) => typeof value === 'string' && /^(?:https?:\/\/|data:image\/[a-z0-9.+-]+[;,])/i.test(value);
+  const inRange = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 
-    return backup.reads.map((read) => {
-      if (!read || typeof read.id !== 'string' || !/^[a-f0-9]{64}$/.test(read.id)
-        || typeof read.title !== 'string' || !read.title.trim()
-        || typeof read.image !== 'string' || !/^(?:https?:\/\/|data:image\/[a-z0-9.+-]+[;,])/i.test(read.image)
-        || !Number.isFinite(read.rating) || read.rating < 0 || read.rating > 5
-        || !Number.isInteger(read.spice) || read.spice < 0 || read.spice > 5
-        || !Number.isFinite(read.savedAt) || read.savedAt < 0) {
-        throw new Error('Invalid library entry');
-      }
-      const { id, image, title, rating, spice, savedAt } = read;
-      return { id, image, title, rating, spice, savedAt };
-    });
+  function validateTemplate(template) {
+    if (!template || !validImage(template.image) || typeof template.name !== 'string'
+      || !template.width || !inRange(template.width, 100000)
+      || !template.height || !inRange(template.height, 100000)
+      || !Array.isArray(template.slots) || template.slots.some((slot) => !slot
+        || ['x', 'y', 'w', 'h'].some((key) => !Number.isFinite(slot[key]) || slot[key] < 0 || slot[key] > 1)
+        || !slot.w || !slot.h)) {
+      throw new Error('Invalid template');
+    }
+    const { image, name, width, height, slots, drawBehind, detectLabel } = template;
+    return { image, name, width, height, slots: slots.map(({ x, y, w, h }) => ({ x, y, w, h })),
+      drawBehind: Boolean(drawBehind), detectLabel: typeof detectLabel === 'string' ? detectLabel : '' };
   }
 
-  function bindWrapUpImages() {
+  function validateRead(read) {
+    if (!read || typeof read.id !== 'string' || !/^[a-f0-9]{64}$/.test(read.id)
+      || typeof read.title !== 'string' || !read.title.trim() || (read.image !== '' && !validImage(read.image))
+      || !Number.isFinite(read.rating) || read.rating < 0 || read.rating > 5
+      || !inRange(read.spice, 5) || !validTimestamp(read.savedAt)
+      || (read.finishedOn && !validDate(read.finishedOn))) {
+      throw new Error('Invalid read');
+    }
+    const { id, image, title, rating, spice, savedAt } = read;
+    const result = { id, image, title, rating, spice, savedAt };
+    for (const key of ['author', 'series', 'notes', 'finishedOn', 'dnfReason']) {
+      if (typeof read[key] === 'string') result[key] = read[key];
+    }
+    for (const key of ['seriesNumber', 'seriesTotal']) {
+      if (inRange(read[key], 999)) result[key] = read[key];
+    }
+    if (typeof read.reread === 'boolean') result.reread = read.reread;
+    if (read.readingStatus === 'dnf' || read.readingStatus === 'finished') result.readingStatus = read.readingStatus;
+    if (typeof read.dateUnknown === 'boolean') result.dateUnknown = read.dateUnknown;
+    return result;
+  }
+
+  function validateDraft(draft) {
+    const state = draft?.state;
+    if (!state || !validTimestamp(draft.savedAt) || !Array.isArray(state.items)
+      || !inRange(state.cols, 6) || !state.cols || !inRange(state.rows, 6) || !state.rows
+      || !['book', 'square'].includes(state.coverShape) || !inRange(state.cornerRadius, 100)) {
+      throw new Error('Invalid draft');
+    }
+    const items = state.items.map((item) => {
+      if (item == null) return null;
+      if ((item.image && !validImage(item.image)) || (item.title != null && typeof item.title !== 'string')
+        || !Number.isFinite(item.rating ?? 0) || (item.rating ?? 0) < 0 || (item.rating ?? 0) > 5
+        || !inRange(item.spice ?? 0, 5)) throw new Error('Invalid draft item');
+      return { image: item.image || '', title: item.title || '', author: typeof item.author === 'string' ? item.author : '',
+        rating: item.rating ?? 0, spice: item.spice ?? 0 };
+    });
+    return {
+      id: typeof draft.id === 'string' && /^[a-z0-9-]{1,100}$/.test(draft.id) && draft.id !== 'current'
+        ? draft.id : 'restored-' + draft.savedAt,
+      name: typeof draft.name === 'string' && draft.name.trim() ? draft.name : 'Recovered wrap-up',
+      month: validMonth(draft.month) ? draft.month : window.WrapUp.localDay(draft.savedAt).slice(0, 7),
+      savedAt: draft.savedAt,
+      selectedSlot: inRange(draft.selectedSlot, 4096) ? draft.selectedSlot : 0,
+      state: {
+        cols: state.cols, rows: state.rows, coverShape: state.coverShape, cornerRadius: state.cornerRadius,
+        showRatings: Boolean(state.showRatings), showSpice: Boolean(state.showSpice),
+        customTemplate: state.customTemplate == null ? null : validateTemplate(state.customTemplate),
+        items,
+      },
+    };
+  }
+
+  function validateFinishedImage(entry) {
+    if (!entry || typeof entry.title !== 'string' || !validTimestamp(entry.savedAt)
+      || typeof entry.dataUrl !== 'string' || !/^data:image\/(png|jpeg);base64,[a-z0-9+/]+=*$/i.test(entry.dataUrl)) {
+      throw new Error('Invalid finished image');
+    }
+    const [, type, content] = /^data:(image\/(?:png|jpeg));base64,(.*)$/i.exec(entry.dataUrl);
+    const image = new Blob([Uint8Array.from(atob(content), (character) => character.charCodeAt(0))], { type });
+    const extension = type === 'image/jpeg' ? 'jpg' : 'png';
+    return {
+      title: entry.title,
+      savedAt: entry.savedAt,
+      month: validMonth(entry.month) ? entry.month : window.WrapUp.localDay(entry.savedAt).slice(0, 7),
+      backupId: typeof entry.backupId === 'string' ? entry.backupId : 'legacy-' + entry.savedAt + '-' + entry.id,
+      filename: typeof entry.filename === 'string' && /^[a-z0-9-]+\.(png|jpg)$/i.test(entry.filename)
+        ? entry.filename : 'monthly-reads-wrap-up.' + extension,
+      image,
+    };
+  }
+
+  function parseBackup(text) {
+    const backup = JSON.parse(text);
+    if (backup?.format === 'monthly-reads-library' && backup.version === 1 && Array.isArray(backup.reads)) {
+      return { reads: backup.reads.map(validateRead), drafts: [], wrapUpImages: [], templates: [] };
+    }
+    if (backup?.format !== 'monthly-reads-app' || backup.version !== 2
+      || [...backupStores, 'templates'].some((key) => !Array.isArray(backup[key]))) {
+      throw new Error('Unsupported backup');
+    }
+
+    return {
+      reads: backup.reads.map(validateRead),
+      drafts: backup.drafts.map(validateDraft),
+      wrapUpImages: backup.wrapUpImages.map(validateFinishedImage),
+      templates: backup.templates.map((entry) => {
+        if (!entry || typeof entry.name !== 'string' || !inRange(entry.cornerRadius ?? 0, 100)) {
+          throw new Error('Invalid saved template');
+        }
+        return { name: entry.name, cornerRadius: entry.cornerRadius ?? 0, customTemplate: validateTemplate(entry.customTemplate) };
+      }),
+    };
+  }
+
+  function backupImageId(entry) {
+    return entry.backupId || 'legacy-' + entry.savedAt + '-' + entry.id;
+  }
+
+  async function readFullBackup() {
+    const records = await transact('readonly', (transaction) => {
+      const requests = Object.fromEntries(backupStores.map((store) => [store, transaction.objectStore(store).getAll()]));
+      return { get result() {
+        return Object.fromEntries(backupStores.map((store) => [store, requests[store].result]));
+      } };
+    }, backupStores);
+    const drafts = new Map();
+    for (const draft of records.drafts) {
+      if (!draft.state.customTemplate && !draft.id) continue;
+      const key = draft.id || 'restored-' + draft.savedAt;
+      const previous = drafts.get(key);
+      if (!previous || draft.savedAt >= previous.savedAt) drafts.set(key, { ...draft, id: key });
+    }
+    const wrapUpImages = await Promise.all(records.wrapUpImages.map(async ({ image, ...entry }) => {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(image);
+      });
+      return { ...entry, backupId: backupImageId(entry), dataUrl };
+    }));
+    return { reads: records.reads, drafts: [...drafts.values()], wrapUpImages };
+  }
+
+  async function mergeBackup(backup) {
+    let added = 0;
+    let skipped = 0;
+    await transact('readwrite', (transaction) => {
+      for (const storeName of backupStores) {
+        const store = transaction.objectStore(storeName);
+        const images = storeName === 'wrapUpImages';
+        const request = images ? store.getAll() : store.getAllKeys();
+        request.onsuccess = () => {
+          const known = new Set(images ? request.result.map(backupImageId) : request.result);
+          for (const entry of backup[storeName]) {
+            const id = images ? entry.backupId : entry.id;
+            if (known.has(id)) {
+              skipped++;
+              continue;
+            }
+            if (storeName === 'drafts') store.add(entry, id);
+            else store.add(entry);
+            known.add(id);
+            added++;
+          }
+        };
+      }
+    }, backupStores);
+    return { added, skipped };
+  }
+
+  function bindWrapUpImages(refreshShelf) {
     const status = document.getElementById('wrapUpImageStatus');
     const grid = document.getElementById('savedWrapUpImages');
     let imageUrls = [];
+    let images = [];
 
-    async function refreshImages() {
-      try {
-        const saved = await transact('readonly', (store) => store.getAll(), 'wrapUpImages');
-        saved.sort((a, b) => b.savedAt - a.savedAt || b.id - a.id);
-        imageUrls.forEach((url) => URL.revokeObjectURL(url));
-        imageUrls = [];
-        status.textContent = saved.length ? 'Saved on this device.' : 'Download a finished wrap-up to save it here.';
-        grid.replaceChildren(...saved.map((entry) => {
-          const card = document.createElement('article');
-          card.className = 'library-card';
-          const url = URL.createObjectURL(entry.image);
-          imageUrls.push(url);
-          const preview = document.createElement('img');
-          preview.src = url;
-          preview.alt = `Finished wrap-up: ${entry.title}`;
-          preview.loading = 'lazy';
-          const title = document.createElement('h3');
-          title.textContent = entry.title;
-          const date = document.createElement('p');
-          date.textContent = new Date(entry.savedAt).toLocaleDateString();
-          const download = document.createElement('a');
-          download.className = 'btn btn-secondary btn-sm library-download';
-          download.href = url;
-          download.download = entry.filename || `monthly-reads-wrap-up-${entry.id}.png`;
-          download.textContent = entry.image.type === 'image/jpeg' ? 'Download JPG' : 'Download PNG';
-          const remove = document.createElement('button');
-          remove.type = 'button';
-          remove.className = 'btn btn-ghost btn-sm';
-          remove.textContent = 'Delete';
-          remove.setAttribute('aria-label', `Delete saved image for ${entry.title}`);
-          remove.addEventListener('click', async () => {
-            if (!window.confirm('Remove this finished image from your library?')) return;
-            try {
-              await transact('readwrite', (store) => { store.delete(entry.id); }, 'wrapUpImages');
-              await refreshImages();
-            } catch {
-              status.textContent = 'Could not remove this image.';
-            }
-          });
-          card.append(preview, title, date, download, remove);
-          return card;
-        }));
-      } catch {
-        status.textContent = 'Could not open your saved images.';
-      }
+    function renderImages(month) {
+      const saved = images.filter((entry) => !month || imageMonth(entry) === month);
+      imageUrls.forEach((url) => URL.revokeObjectURL(url));
+      imageUrls = [];
+      status.textContent = saved.length ? 'Saved on this device.'
+        : images.length ? 'No finished wrap-ups for this month.' : 'Download or share a wrap-up to save it here.';
+      grid.replaceChildren(...saved.map((entry) => {
+        const card = document.createElement('article');
+        card.className = 'library-card';
+        const url = URL.createObjectURL(entry.image);
+        imageUrls.push(url);
+        const preview = document.createElement('img');
+        preview.src = url;
+        preview.alt = `Finished wrap-up: ${entry.title}`;
+        preview.loading = 'lazy';
+        const title = document.createElement('h3');
+        title.textContent = entry.title;
+        const date = document.createElement('p');
+        date.textContent = new Date(entry.savedAt).toLocaleDateString();
+        const download = document.createElement('a');
+        download.className = 'btn btn-secondary btn-sm library-download';
+        download.href = url;
+        download.download = entry.filename || `monthly-reads-wrap-up-${entry.id}.png`;
+        download.textContent = entry.image.type === 'image/jpeg' ? 'Download JPG' : 'Download PNG';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-ghost btn-sm';
+        remove.textContent = 'Delete';
+        remove.setAttribute('aria-label', `Delete saved image for ${entry.title}`);
+        remove.addEventListener('click', async () => {
+          if (!window.confirm('Remove this finished image from your library?')) return;
+          try {
+            await transact('readwrite', (store) => { store.delete(entry.id); }, 'wrapUpImages');
+            await refreshShelf();
+          } catch {
+            status.textContent = 'Could not remove this image.';
+          }
+        });
+        card.append(preview, title, date, download, remove);
+        return card;
+      }));
     }
 
-    document.querySelector('[data-tab="library"]').addEventListener('click', refreshImages);
-    return refreshImages;
+    async function loadImages() {
+      images = await transact('readonly', (store) => store.getAll(), 'wrapUpImages');
+      images.sort((a, b) => b.savedAt - a.savedAt || b.id - a.id);
+      return images;
+    }
+
+    return { loadImages, renderImages };
   }
 
-  function bindLibrary({ addToWrapUp }) {
-    const refreshImages = bindWrapUpImages();
+  function readMonth(read) {
+    return (read.finishedOn || (read.dateUnknown ? '' : window.WrapUp.localDay(read.savedAt))).slice(0, 7);
+  }
+
+  function imageMonth(image) {
+    return image.month || window.WrapUp.localDay(image.savedAt).slice(0, 7);
+  }
+
+  function isFinished(read) {
+    return read.readingStatus !== 'dnf';
+  }
+
+  function renderSeries(reads) {
+    const list = document.getElementById('seriesList');
+    const groups = new Map();
+    for (const read of reads) {
+      if (!read.series || !isFinished(read)) continue;
+      const key = read.series.toLocaleLowerCase();
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(read);
+    }
+
+    list.replaceChildren();
+    if (!groups.size) {
+      const empty = document.createElement('p');
+      empty.className = 'muted-hint';
+      empty.textContent = 'Add a series in Book Details to track your progress.';
+      list.append(empty);
+      return;
+    }
+
+    for (const books of groups.values()) {
+      const card = document.createElement('article');
+      const title = document.createElement('strong');
+      title.textContent = books[0].series;
+      const completed = new Set(books.map((book) => book.seriesNumber).filter(Boolean));
+      const total = Math.max(...books.map((book) => Math.max(book.seriesTotal || 0, book.seriesNumber || 0)));
+      const hasTotal = books.some((book) => book.seriesTotal);
+      let next = 1;
+      while (completed.has(next)) next++;
+      const progress = document.createElement('p');
+      if (!completed.size && !hasTotal) {
+        progress.textContent = `${books.length} saved · Add book numbers to see what’s next.`;
+      } else if (hasTotal && next > total) {
+        progress.textContent = `Series complete · ${total} of ${total} finished`;
+      } else {
+        progress.textContent = hasTotal ? `${completed.size} of ${total} finished` : `${completed.size} numbered reads`;
+        progress.textContent += ` · Next unread: Book ${next}`;
+      }
+      card.append(title, progress);
+      list.append(card);
+    }
+  }
+
+  function bindLibrary({ addToWrapUp, getTemplates, importTemplates }) {
+    const { loadImages, renderImages } = bindWrapUpImages(() => refreshShelf());
+    const monthPicker = document.getElementById('shelfMonth');
+    const readStatus = document.getElementById('shelfStatus');
+    const starsFilter = document.getElementById('shelfStars');
+    const spiceFilter = document.getElementById('shelfSpice');
+    const commonRatings = [1, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+    for (let spice = 1; spice <= 5; spice++) {
+      spiceFilter.add(new Option(String(spice), String(spice)));
+    }
+    window.WrapUp.bindReports({
+      getData: async () => {
+        const [savedReads, images] = await Promise.all([transact('readonly', (store) => store.getAll()), loadImages()]);
+        return { reads: savedReads.filter(isFinished), images, month: monthPicker.value };
+      },
+      readMonth,
+      imageMonth,
+    });
+    const detailsDialog = document.getElementById('readDetailsDialog');
+    const detailsForm = document.getElementById('readDetailsForm');
+    const detailsStatus = document.getElementById('readDetailsStatus');
+    const detailsRatings = document.getElementById('readDetailsRatings');
+    let editingRead;
     const exportButton = document.getElementById('exportLibraryBtn');
     const importButton = document.getElementById('importLibraryBtn');
     const importInput = document.getElementById('importLibraryInput');
@@ -139,9 +383,40 @@
     const grid = document.getElementById('libraryGrid');
     let reads = [];
 
+    function syncReadStatus() {
+      const dnf = detailsForm.elements.readingStatus.value === 'dnf';
+      document.getElementById('dnfReasonLabel').hidden = !dnf;
+      document.getElementById('readDateLabel').textContent = dnf ? 'Date stopped' : 'Date finished';
+    }
+
+    function openReadDetails(read) {
+      editingRead = read;
+      detailsForm.reset();
+      document.getElementById('readDetailsHeading').textContent = read ? 'Book Details' : 'Log Did Not Finish';
+      for (const field of ['title', 'author', 'series', 'seriesNumber', 'seriesTotal', 'notes', 'dnfReason']) {
+        detailsForm.elements[field].value = read?.[field] || '';
+      }
+      detailsForm.elements.readingStatus.value = read && isFinished(read) ? 'finished' : 'dnf';
+      detailsForm.elements.finishedOn.value = read?.finishedOn || (read?.dateUnknown ? '' : window.WrapUp.localDay(read?.savedAt));
+      detailsForm.elements.reread.checked = Boolean(read?.reread);
+      detailsStatus.textContent = '';
+      detailsRatings.textContent = [
+        read?.rating && `★ ${read.rating}/5`,
+        read?.spice && `🌶 ${read.spice}/5`,
+      ].filter(Boolean).join(' · ');
+      detailsRatings.hidden = !detailsRatings.textContent;
+      syncReadStatus();
+      detailsDialog.showModal();
+    }
+
     function render() {
       const query = search.value.trim().toLowerCase();
-      const visible = reads.filter((read) => read.title.toLowerCase().includes(query));
+      const month = monthPicker.value;
+      const visible = reads.filter((read) => (!month || readMonth(read) === month)
+        && (!readStatus.value || isFinished(read) === (readStatus.value === 'finished'))
+        && (starsFilter.value === '' || Number(read.rating || 0) === Number(starsFilter.value))
+        && (spiceFilter.value === '' || Number(read.spice || 0) === Number(spiceFilter.value))
+        && [read.title, read.author, read.series].some((field) => field?.toLowerCase().includes(query)));
       status.textContent = !reads.length
         ? 'Your library is empty. Download a wrap-up to save its reads here.'
         : visible.length
@@ -150,15 +425,45 @@
       grid.replaceChildren(...visible.map((read) => {
         const card = document.createElement('article');
         card.className = 'library-card';
-        const cover = document.createElement('img');
-        cover.src = read.image;
-        cover.alt = '';
-        cover.loading = 'lazy';
+        const cover = document.createElement(read.image ? 'img' : 'span');
+        if (read.image) {
+          cover.src = read.image;
+          cover.alt = '';
+          cover.loading = 'lazy';
+          cover.addEventListener('error', () => {
+            const missing = document.createElement('span');
+            missing.className = 'library-cover-placeholder';
+            missing.setAttribute('aria-hidden', 'true');
+            missing.textContent = read.title.trim().charAt(0).toUpperCase();
+            cover.replaceWith(missing);
+          }, { once: true });
+        } else {
+          cover.className = 'library-cover-placeholder';
+          cover.setAttribute('aria-hidden', 'true');
+          cover.textContent = read.title.trim().charAt(0).toUpperCase();
+        }
         const title = document.createElement('h3');
         title.textContent = read.title;
-        card.append(cover, title);
+        if (read.author) {
+          const author = document.createElement('p');
+          author.textContent = read.author;
+          card.append(author);
+        }
+        if (read.reread) {
+          const favorite = document.createElement('p');
+          favorite.textContent = 'Would reread';
+          card.append(favorite);
+        }
 
-        const badges = [];
+        const details = document.createElement('button');
+        details.type = 'button';
+        details.className = 'library-cover-button';
+        details.append(cover, title);
+        card.prepend(details);
+        details.setAttribute('aria-label', `Book details for ${read.title}`);
+        details.addEventListener('click', () => openReadDetails(read));
+
+        const badges = isFinished(read) ? [] : ['Did Not Finish'];
         if (read.rating) badges.push(`★ ${read.rating}/5`);
         if (read.spice) badges.push(`🌶 ${read.spice}/5`);
         if (badges.length) {
@@ -182,28 +487,90 @@
           if (!window.confirm(`Remove “${read.title}” from your library?`)) return;
           try {
             await transact('readwrite', (store) => { store.delete(read.id); });
-            await refresh();
+            await refreshShelf();
           } catch {
             status.textContent = 'Could not remove this read. Try again.';
           }
         });
-        card.append(use, remove);
+        if (read.image) card.append(use);
+        card.append(remove);
         return card;
       }));
     }
 
-    async function refresh() {
+    async function refreshShelf() {
       try {
-        reads = await transact('readonly', (store) => store.getAll());
-        reads.sort((a, b) => b.savedAt - a.savedAt || a.title.localeCompare(b.title));
+        const [savedReads, images] = await Promise.all([transact('readonly', (store) => store.getAll()), loadImages()]);
+        reads = savedReads.sort((a, b) => b.savedAt - a.savedAt || a.title.localeCompare(b.title));
+        const selected = monthPicker.value;
+        const months = [...new Set([...reads.map(readMonth).filter(Boolean), ...images.map(imageMonth)])].sort().reverse();
+        const stars = starsFilter.value;
+        const ratings = [...new Set([...commonRatings, ...reads.map((read) => read.rating).filter(Boolean)])].sort((a, b) => a - b);
+        starsFilter.replaceChildren(new Option('Any', ''), new Option('Unrated', '0'), ...ratings.map((rating) => new Option(String(rating), String(rating))));
+        starsFilter.value = stars === '' || stars === '0' || ratings.includes(Number(stars)) ? stars : '';
+        monthPicker.replaceChildren(new Option('All months', ''), ...months.map((month) => new Option(window.WrapUp.monthLabel(month), month)));
+        if (months.includes(selected)) monthPicker.value = selected;
         render();
+        renderImages(monthPicker.value);
+        renderSeries(reads);
       } catch {
         status.textContent = 'Could not open your library. Check that browser storage is available.';
       }
     }
 
-    document.querySelector('[data-tab="library"]').addEventListener('click', refresh);
+    document.querySelector('[data-tab="library"]').addEventListener('click', refreshShelf);
+    monthPicker.addEventListener('change', () => {
+      render();
+      renderImages(monthPicker.value);
+    });
     search.addEventListener('input', render);
+    for (const control of [readStatus, starsFilter, spiceFilter]) control.addEventListener('change', render);
+    document.getElementById('addDnfBtn').addEventListener('click', () => openReadDetails(null));
+    detailsForm.elements.readingStatus.addEventListener('change', syncReadStatus);
+    document.getElementById('closeReadDetailsBtn').addEventListener('click', () => detailsDialog.close());
+    detailsForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const readId = editingRead?.id;
+      const form = new FormData(detailsForm);
+      const title = String(form.get('title')).trim();
+      if (!title) {
+        detailsStatus.textContent = 'Enter a title.';
+        return;
+      }
+      const fields = { title, reread: form.has('reread'), readingStatus: form.get('readingStatus') };
+      fields.dnfReason = String(form.get('dnfReason')).trim();
+      for (const key of ['author', 'finishedOn', 'series', 'notes']) fields[key] = String(form.get(key)).trim();
+      fields.dateUnknown = !fields.finishedOn;
+      for (const key of ['seriesNumber', 'seriesTotal']) fields[key] = Number(form.get(key)) || 0;
+      if (fields.seriesTotal && fields.seriesNumber > fields.seriesTotal) {
+        detailsStatus.textContent = 'Book number is higher than the series total.';
+        return;
+      }
+      try {
+        await transact('readwrite', (store) => {
+          if (!readId) {
+            store.add({ id: hex(crypto.getRandomValues(new Uint8Array(32))), image: '',
+              rating: 0, spice: 0, savedAt: Date.now(), ...fields });
+            return;
+          }
+          const request = store.get(readId);
+          request.onsuccess = () => {
+            if (request.result) store.put({ ...request.result, ...fields });
+          };
+        });
+        detailsDialog.close();
+        readStatus.value = fields.readingStatus;
+        if (fields.finishedOn && monthPicker.value !== fields.finishedOn.slice(0, 7)) monthPicker.value = '';
+        if (!readId) {
+          search.value = '';
+          starsFilter.value = '';
+          spiceFilter.value = '';
+        }
+        await refreshShelf();
+      } catch {
+        detailsStatus.textContent = 'Could not save book details.';
+      }
+    });
     importButton.addEventListener('click', () => importInput.click());
     importInput.addEventListener('change', async () => {
       const file = importInput.files[0];
@@ -211,33 +578,23 @@
       if (!file) return;
       importButton.disabled = true;
       try {
-        let records;
+        let backup;
         try {
-          records = parseBackup(await file.text());
+          backup = parseBackup(await file.text());
         } catch {
-          status.textContent = 'Choose a valid Monthly Reads library export. Nothing was imported.';
+          status.textContent = 'Choose a valid Monthly Reads backup. Nothing was imported.';
           return;
         }
-
-        let added = 0;
-        const unique = new Map(records.map((read) => [read.id, read]));
-        await transact('readwrite', (store) => {
-          const keys = store.getAllKeys();
-          keys.onsuccess = () => {
-            const existing = new Set(keys.result);
-            for (const [id, read] of unique) {
-              if (!existing.has(id)) {
-                store.add(read);
-                added++;
-              }
-            }
-          };
-        });
+        const { added, skipped } = await mergeBackup(backup);
+        const templates = importTemplates(backup.templates);
         search.value = '';
-        await refresh();
-        const skipped = records.length - added;
-        status.textContent = `Imported ${added} ${added === 1 ? 'read' : 'reads'}.`
-          + (skipped ? ` Skipped ${skipped} ${skipped === 1 ? 'duplicate' : 'duplicates'}.` : '');
+        monthPicker.value = '';
+        await refreshShelf();
+        const itemCount = added + templates.added;
+        const duplicateCount = skipped + templates.skipped;
+        status.textContent = itemCount + (itemCount === 1 ? ' item imported. ' : ' items imported. ')
+          + duplicateCount + (duplicateCount === 1 ? ' duplicate skipped.' : ' duplicates skipped.')
+          + (templates.failed ? ' Saved templates could not be imported.' : '');
       } catch {
         status.textContent = 'Could not import your library. Check that browser storage is available.';
       } finally {
@@ -245,38 +602,114 @@
       }
     });
 
-    exportButton.addEventListener('click', async () => {
-      exportButton.disabled = true;
+    function downloadBackup(backup, filename) {
+      const file = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.append(link);
       try {
-        const savedReads = await transact('readonly', (store) => store.getAll());
-        if (!savedReads.length) {
-          status.textContent = 'Save a read to your library before exporting.';
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+    }
+
+    const csvButton = document.getElementById('importReadingHistoryBtn');
+    const csvInput = document.getElementById('readingHistoryInput');
+    csvButton.addEventListener('click', () => csvInput.click());
+    csvInput.addEventListener('change', async () => {
+      const file = csvInput.files[0];
+      csvInput.value = '';
+      if (!file) return;
+      csvButton.disabled = true;
+      try {
+        let history;
+        try {
+          history = window.WrapUp.parseReadingHistory(await file.text());
+        } catch {
+          status.textContent = 'Choose a valid Goodreads or StoryGraph CSV export. Nothing was imported.';
           return;
         }
 
-        savedReads.sort((a, b) => b.savedAt - a.savedAt || a.title.localeCompare(b.title));
-        const exportedAt = new Date().toISOString();
-        const backup = { format: 'monthly-reads-library', version: 1, exportedAt, reads: savedReads };
-        const file = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(file);
-        try {
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = `monthly-reads-library-${exportedAt.slice(0, 10)}.json`;
-          document.body.append(link);
-          try {
-            link.click();
-          } finally {
-            link.remove();
-          }
-          status.textContent = `Exported ${savedReads.length} ${savedReads.length === 1 ? 'read' : 'reads'}.`;
-        } finally {
-          window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-        }
+        const normalize = (value) => (value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+        let duplicates = 0;
+        let imported = 0;
+        await transact('readwrite', (store) => {
+          const request = store.getAll();
+          request.onsuccess = () => {
+            const titles = new Map();
+            for (const book of request.result) {
+              const title = normalize(book.title);
+              if (!titles.has(title)) titles.set(title, new Set());
+              titles.get(title).add(normalize(book.author));
+            }
+            for (const book of history.books) {
+              const title = normalize(book.title);
+              const author = normalize(book.author);
+              const authors = titles.get(title) || new Set();
+              if (authors.has(author) || authors.has('') || (!author && authors.size)) {
+                duplicates++;
+                continue;
+              }
+              store.add({ id: hex(crypto.getRandomValues(new Uint8Array(32))), ...book });
+              authors.add(author);
+              titles.set(title, authors);
+              imported++;
+            }
+          };
+        });
+        search.value = '';
+        monthPicker.value = '';
+        readStatus.value = '';
+        starsFilter.value = '';
+        spiceFilter.value = '';
+        await refreshShelf();
+        status.textContent = history.provider + ': ' + imported + (imported === 1 ? ' read imported' : ' reads imported')
+          + ' · ' + duplicates + (duplicates === 1 ? ' duplicate' : ' duplicates')
+          + ' · ' + history.skipped + (history.skipped === 1 ? ' other row skipped.' : ' other rows skipped.');
       } catch {
-        status.textContent = 'Could not export your library. Try again.';
+        status.textContent = 'Could not save the imported reading history. Check that browser storage is available.';
+      } finally {
+        csvButton.disabled = false;
+      }
+    });
+
+    exportButton.addEventListener('click', async () => {
+      exportButton.disabled = true;
+      try {
+        const saved = await transact('readonly', (store) => store.getAll());
+        if (!saved.length) {
+          status.textContent = 'Save a read to your library before exporting.';
+          return;
+        }
+        const exportedAt = new Date().toISOString();
+        saved.sort((a, b) => b.savedAt - a.savedAt || a.title.localeCompare(b.title));
+        downloadBackup({ format: 'monthly-reads-library', version: 1, exportedAt, reads: saved },
+          'monthly-reads-library-' + exportedAt.slice(0, 10) + '.json');
+        status.textContent = 'Reads exported. The file includes private book notes.';
+      } catch {
+        status.textContent = 'Could not export your reads. Try again.';
       } finally {
         exportButton.disabled = false;
+      }
+    });
+
+    const backupButton = document.getElementById('backupAppBtn');
+    backupButton.addEventListener('click', async () => {
+      backupButton.disabled = true;
+      try {
+        const contents = await readFullBackup();
+        const exportedAt = new Date().toISOString();
+        const backup = { format: 'monthly-reads-app', version: 2, exportedAt, ...contents, templates: getTemplates() };
+        downloadBackup(backup, 'monthly-reads-backup-' + exportedAt.slice(0, 10) + '.json');
+        status.textContent = 'Backup downloaded. It includes private book notes.';
+      } catch {
+        status.textContent = 'Could not back up your app. Try again.';
+      } finally {
+        backupButton.disabled = false;
       }
     });
 
@@ -287,12 +720,24 @@
       ]);
       await transact('readwrite', (transaction) => {
         const readStore = transaction.objectStore('reads');
-        records.forEach((record) => readStore.put(record));
-        transaction.objectStore('wrapUpImages').add({ ...details, image, savedAt: Date.now() });
+        for (const record of records) {
+          const request = readStore.get(record.id);
+          request.onsuccess = () => {
+            const previous = request.result;
+            readStore.put({
+              ...previous,
+              ...record,
+              title: previous?.title || record.title,
+              author: previous?.author || record.author,
+              finishedOn: previous?.finishedOn || (previous?.dateUnknown ? '' : window.WrapUp.localDay(previous?.savedAt ?? record.savedAt)),
+            });
+          };
+        }
+        transaction.objectStore('wrapUpImages').add({ ...details, image, savedAt: Date.now(), backupId: crypto.randomUUID() });
       }, ['reads', 'wrapUpImages']);
 
       if (document.getElementById('tab-library').classList.contains('active')) {
-        await Promise.all([refresh(), refreshImages()]);
+        await refreshShelf();
       }
     };
   }

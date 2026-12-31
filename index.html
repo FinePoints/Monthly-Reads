@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="13056f86781c6823" />
+  <meta name="monthly-reads-version" content="94431bf919c58707" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=887f9c3eb91bab88" />
+  <link rel="stylesheet" href="styles.css?v=4db65babbcec2c07" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -40,6 +40,7 @@
       <button type="button" id="clearAllBtn" class="btn btn-ghost desktop-only">Clear Covers</button>
       <button type="button" id="saveTemplateBtn" class="btn btn-secondary desktop-only">Save Template</button>
       <div class="export-group">
+        <button type="button" id="shareWrapUpBtn" class="btn btn-secondary share-toolbar-btn">Share</button>
         <button type="button" id="exportPngBtn" class="btn btn-primary">Download</button>
         <button type="button" id="exportJpgBtn" class="btn btn-secondary desktop-only" title="Export as JPG">JPG</button>
       </div>
@@ -47,6 +48,7 @@
         <button type="button" id="moreMenuBtn" class="btn btn-secondary btn-icon" aria-label="More actions" aria-expanded="false">⋯</button>
         <div id="moreMenu" class="more-menu" hidden>
           <button type="button" data-menu-action="upload-template">Use Your Own Template</button>
+          <button type="button" data-menu-action="share-wrap-up">Share Wrap-Up</button>
           <button type="button" data-menu-action="export-jpg">Download JPG</button>
           <button type="button" data-menu-action="save-template">Save Template</button>
           <button type="button" data-menu-action="clear-all" class="danger">Clear All Covers</button>
@@ -67,6 +69,7 @@
         <button type="button" class="tab-btn active" data-tab="covers">Covers</button>
         <button type="button" class="tab-btn" data-tab="template">Template &amp; Slots</button>
         <button type="button" class="tab-btn" data-tab="library">Library</button>
+        <button type="button" class="tab-btn" data-tab="drafts">Drafts</button>
       </nav>
 
       <!-- TAB 1: COVERS -->
@@ -82,13 +85,13 @@
             <input
               type="text"
               id="searchInput"
-              placeholder="Search book title or author..."
+              placeholder="Title, author, or ISBN"
               autocomplete="off"
             />
             <button type="submit" class="btn btn-primary btn-sm">Search</button>
           </form>
-          <p id="searchStatus" class="muted-hint">
-            Search any title, or upload / paste your own cover images below.
+          <p id="searchStatus" class="muted-hint" role="status">
+            Search by title, author, or ISBN to find a cover.
           </p>
           <div id="searchResults" class="search-results"></div>
         </div>
@@ -99,6 +102,15 @@
             <strong>Drop cover images here</strong>
             <span>Browse files, drop images, or paste from your clipboard.</span>
           </button>
+          <details class="cover-url-panel">
+            <summary>Paste Cover URL</summary>
+            <form id="coverUrlForm" class="project-form">
+              <label>Direct image URL <input type="url" id="coverUrlInput" required placeholder="https://…" autocomplete="off" /></label>
+              <label>Title (optional) <input type="text" id="coverUrlTitle" maxlength="300" /></label>
+              <button type="submit" class="btn btn-secondary btn-sm" id="addCoverUrlBtn">Add Cover to Slot</button>
+              <p id="coverUrlStatus" class="muted-hint" role="status"></p>
+            </form>
+          </details>
           <input type="file" id="bulkFileInput" accept="image/*" multiple hidden />
           <input type="file" id="slotFileInput" accept="image/*" hidden />
         </div>
@@ -223,23 +235,71 @@
         </div>
       </section>
       <section id="tab-library" class="tab-panel" aria-labelledby="libraryHeading">
-        <h2 id="libraryHeading" class="library-heading">My Reads</h2>
+        <h2 id="libraryHeading" class="library-heading">Monthly Shelf</h2>
         <div class="library-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="exportLibraryBtn">Export Library</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="importLibraryBtn">Import Library</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="exportLibraryBtn">Export Reads</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="backupAppBtn">Back Up App</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="importLibraryBtn">Import Backup</button>
           <input type="file" id="importLibraryInput" accept=".json,application/json" hidden />
+          <button type="button" class="btn btn-secondary btn-sm" id="importReadingHistoryBtn">Import Goodreads / StoryGraph</button>
+          <input type="file" id="readingHistoryInput" accept=".csv,text/csv" hidden />
+        </div>
+        <div class="library-actions shelf-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="addDnfBtn">Log DNF</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="openJournalBtn">Print Journal</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="openYearBtn">Year in Reading</button>
         </div>
         <label class="library-search">
-          <span>Find in your library</span>
-          <input type="search" id="librarySearch" placeholder="Search by title" />
+          <span>Shelf month</span>
+          <select id="shelfMonth"><option value="">All months</option></select>
         </label>
+        <label class="library-search">
+          <span>Find by title, author, or series</span>
+          <input type="search" id="librarySearch" placeholder="Search your shelf" />
+        </label>
+        <div class="shelf-filters">
+          <label class="library-search">
+            <span>Reading status</span>
+            <select id="shelfStatus">
+              <option value="finished">Finished</option>
+              <option value="dnf">Did Not Finish</option>
+              <option value="">All reads</option>
+            </select>
+          </label>
+          <label class="library-search">
+            <span>Stars</span>
+            <select id="shelfStars"><option value="">Any</option><option value="0">Unrated</option></select>
+          </label>
+          <label class="library-search">
+            <span>Spice</span>
+            <select id="shelfSpice"><option value="">Any</option><option value="0">Unrated</option></select>
+          </label>
+        </div>
         <p class="muted-hint" id="libraryStatus" role="status"></p>
         <div id="libraryGrid" class="library-grid"></div>
+        <section class="library-wrap-ups" aria-labelledby="seriesHeading">
+          <h2 id="seriesHeading" class="library-heading">Series Tracker</h2>
+          <div id="seriesList" class="project-list"></div>
+        </section>
         <section class="library-wrap-ups" aria-labelledby="savedWrapUpsHeading">
           <h2 id="savedWrapUpsHeading" class="library-heading">Finished Wrap-Ups</h2>
           <p class="muted-hint" id="wrapUpImageStatus" role="status"></p>
           <div id="savedWrapUpImages" class="library-grid"></div>
         </section>
+      </section>
+      <section id="tab-drafts" class="tab-panel" aria-labelledby="draftsHeading">
+        <h2 id="draftsHeading" class="library-heading">Drafts</h2>
+        <form id="draftForm" class="project-form">
+          <label>Draft name <input id="draftName" required maxlength="100" placeholder="July Reads" /></label>
+          <label>Wrap-up month <input id="draftMonth" type="month" required /></label>
+          <div class="library-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Save Name</button>
+            <button type="button" id="duplicateDraftBtn" class="btn btn-secondary btn-sm">Duplicate Layout</button>
+            <button type="button" id="newDraftBtn" class="btn btn-secondary btn-sm">New Draft</button>
+          </div>
+        </form>
+        <p id="draftStatus" class="muted-hint" role="status"></p>
+        <div id="draftList" class="project-list"></div>
       </section>
     </aside>
 
@@ -307,6 +367,79 @@
     </section>
   </main>
 
+  <dialog id="readDetailsDialog" class="app-dialog" aria-labelledby="readDetailsHeading">
+    <form id="readDetailsForm" class="project-form">
+      <h2 id="readDetailsHeading" class="library-heading">Book Details</h2>
+      <p id="readDetailsRatings" class="muted-hint"></p>
+      <label>Title <input name="title" required maxlength="300" /></label>
+      <label>Author <input name="author" maxlength="300" /></label>
+      <label>Reading status
+        <select name="readingStatus">
+          <option value="finished">Finished</option>
+          <option value="dnf">Did Not Finish</option>
+        </select>
+      </label>
+      <label><span id="readDateLabel">Date finished</span><input name="finishedOn" type="date" /></label>
+      <label id="dnfReasonLabel" hidden>Private DNF reason <textarea name="dnfReason" rows="2" maxlength="1000"></textarea></label>
+      <label>Series <input name="series" maxlength="200" /></label>
+      <div class="project-fields">
+        <label>Book number <input name="seriesNumber" type="number" min="1" max="999" /></label>
+        <label>Books in series <input name="seriesTotal" type="number" min="1" max="999" /></label>
+      </div>
+      <label>Private notes <textarea name="notes" rows="3" maxlength="5000"></textarea></label>
+      <label class="toggle-row"><input name="reread" type="checkbox" /> Would reread</label>
+      <p id="readDetailsStatus" class="muted-hint" role="status"></p>
+      <div class="library-actions">
+        <button type="submit" class="btn btn-primary">Save Details</button>
+        <button type="button" id="closeReadDetailsBtn" class="btn btn-secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="journalDialog" class="app-dialog" aria-labelledby="journalHeading">
+    <div class="project-form">
+      <h2 id="journalHeading" class="library-heading">Printable Reading Journal</h2>
+      <label>Month <select id="journalMonth"></select></label>
+      <label>Wrap-up image <select id="journalImage"></select></label>
+      <label class="toggle-row"><input type="checkbox" id="journalNotes" /> Include a private notes page</label>
+      <p id="journalStatus" class="muted-hint" role="status"></p>
+      <div class="library-actions">
+        <button type="button" id="printJournalBtn" class="btn btn-primary">Print / Save as PDF</button>
+        <button type="button" id="closeJournalBtn" class="btn btn-ghost">Close</button>
+      </div>
+    </div>
+  </dialog>
+  <article id="journalPrint" class="journal-print" aria-label="Monthly reading journal"></article>
+
+  <dialog id="yearDialog" class="app-dialog" aria-labelledby="yearHeading">
+    <div class="project-form">
+      <h2 id="yearHeading" class="library-heading">Year in Reading</h2>
+      <label>Year <select id="recapYear"></select></label>
+      <canvas id="yearCanvas" class="year-preview" width="1080" height="1350" role="img"></canvas>
+      <p id="yearStatus" class="muted-hint" role="status"></p>
+      <div class="library-actions">
+        <button type="button" id="shareYearBtn" class="btn btn-primary" hidden>Share Image</button>
+        <button type="button" id="downloadYearBtn" class="btn btn-secondary">Download PNG</button>
+        <button type="button" id="closeYearBtn" class="btn btn-ghost">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="shareDialog" class="app-dialog" aria-labelledby="shareHeading">
+    <div class="project-form">
+      <h2 id="shareHeading" class="library-heading">Share Wrap-Up</h2>
+      <img id="sharePreview" class="share-preview" alt="Preview of the image to share" />
+      <label class="toggle-row"><input id="shareStarsToggle" type="checkbox" /> Include star ratings</label>
+      <label class="toggle-row"><input id="shareSpiceToggle" type="checkbox" /> Include spice ratings</label>
+      <p id="shareStatus" class="muted-hint" role="status"></p>
+      <div class="library-actions">
+        <button type="button" id="nativeShareBtn" class="btn btn-primary">Share Image</button>
+        <button type="button" id="shareDownloadBtn" class="btn btn-secondary">Download PNG</button>
+        <button type="button" id="closeShareBtn" class="btn btn-ghost">Close</button>
+      </div>
+    </div>
+  </dialog>
+
   <button type="button" class="btn btn-primary app-update" id="appUpdateBtn" hidden>Update available · Reload</button>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -314,9 +447,12 @@
   <script defer src="js/install.js?v=c44ec7b6b6502f00"></script>
   <script defer src="js/updates.js?v=e7ace54f185eaf86"></script>
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
-  <script defer src="js/renderer.js?v=85b905d98a368663"></script>
-  <script defer src="js/search.js?v=ee0f1def94e2d3ca"></script>
-  <script defer src="js/library.js?v=8c59ca242727824e"></script>
-  <script defer src="js/app.js?v=bf27f53335110b19"></script>
+  <script defer src="js/renderer.js?v=c9b0948ccab8c9f8"></script>
+  <script defer src="js/search.js?v=13604c91bd07a5ba"></script>
+  <script defer src="js/reports.js?v=e2c95ccaa211f87f"></script>
+  <script defer src="js/reading-import.js?v=f6cd807500f2a3c8"></script>
+  <script defer src="js/library.js?v=7989e8f47050cf40"></script>
+  <script defer src="js/projects.js?v=3cfda52aa864570a"></script>
+  <script defer src="js/app.js?v=e220f2e7354087da"></script>
 </body>
 </html>

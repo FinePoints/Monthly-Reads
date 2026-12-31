@@ -52,7 +52,7 @@
     const fontSize = Math.round(badgeH * 0.62);
     const fullStars = Math.floor(rating);
     const hasHalf = rating - fullStars >= 0.5;
-    const label = '★'.repeat(fullStars) + (hasHalf ? '½' : '');
+    const label = Number.isInteger(rating * 2) ? '★'.repeat(fullStars) + (hasHalf ? '½' : '') : '★ ' + rating;
 
     ctx.font = `700 ${fontSize}px "DM Sans", sans-serif`;
     const textW = ctx.measureText(label).width;

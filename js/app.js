@@ -17,12 +17,16 @@
 
   let state = structuredClone(DEFAULT_STATE);
   let draftStorage;
+  let draftId = '';
+  let draftName = '';
+  let draftMonth = '';
   let lastDraftSave = 0;
   let draftSaveFailed = false;
   let selectedSlot = 0;
   let swapSourceSlot = null;
   let adjustSlotsMode = false;
   let activeMediaType = 'books';
+  let searchRequest = 0;
   let dragSourceSlot = null;
   let lastLayout = null;
   let saveDownloadedWrapUp;
@@ -56,13 +60,13 @@
   }
 
   async function saveDraft() {
-    const draft = { state, selectedSlot, savedAt: Math.max(Date.now(), lastDraftSave + 1) };
+    const draft = { state, selectedSlot, id: draftId, name: draftName, month: draftMonth, savedAt: Math.max(Date.now(), lastDraftSave + 1) };
     lastDraftSave = draft.savedAt;
     try {
       if (draftStorage) {
         await draftStorage.save(draft);
         draftSaveFailed = false;
-        return;
+        return true;
       }
     } catch {
       // Fall back to local storage if IndexedDB is unavailable.
@@ -72,6 +76,7 @@
     try {
       localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(draft));
       draftSaveFailed = false;
+      return false;
     } catch {
       if (!draftSaveFailed) showToast('Could not save your draft. Check browser storage before closing.', 5000);
       draftSaveFailed = true;
@@ -89,8 +94,10 @@
   function saveTemplatesList(list) {
     try {
       localStorage.setItem(STORAGE_TEMPLATES_KEY, JSON.stringify(list));
+      return true;
     } catch {
       showToast('Could not save template (browser storage full).');
+      return false;
     }
   }
 
@@ -334,7 +341,11 @@
       swapSlotBtn.classList.toggle('swap-active', swapSourceSlot !== null);
       swapSlotBtn.textContent = swapSourceSlot !== null ? 'Cancel' : 'Swap';
     }
-    ratingSelect.value = item && item.rating ? String(item.rating) : '0';
+    const rating = String(item?.rating || 0);
+    if (![...ratingSelect.options].some((option) => option.value === rating)) {
+      ratingSelect.add(new Option(rating + ' ★', rating));
+    }
+    ratingSelect.value = rating;
     document.getElementById('slotSpiceSelect').value = String(item?.spice || 0);
   }
 
@@ -393,16 +404,25 @@
       return;
     }
     if (index < 0 || index >= total) return;
+    const targetState = state;
+    const template = state.customTemplate;
     await ensureImageLoaded(imageUrl);
+    if (state !== targetState || state.customTemplate !== template || index >= getTotalSlots()) return;
+    if (!imageCache.has(imageUrl)) {
+      showToast('Could not load this cover. Try uploading it as an image.');
+      return;
+    }
     const prev = state.items[index] || {};
     state.items[index] = {
       image: imageUrl,
       title: title || prev.title || `Cover ${index + 1}`,
-      rating: savedRead ? savedRead.rating : prev.rating || 0,
-      spice: savedRead ? savedRead.spice : prev.spice || 0,
+      rating: savedRead?.rating ?? prev.rating ?? 0,
+      spice: savedRead?.spice ?? prev.spice ?? 0,
+      author: savedRead?.author || '',
     };
     selectedSlot = findNextSlot(Math.min(index + 1, total - 1));
     render();
+    return true;
   }
 
   function handleUploadedFiles(fileList, startIndex = selectedSlot) {
@@ -416,6 +436,8 @@
       handleCustomTemplateFile(files[0]);
       return;
     }
+    const targetState = state;
+    const template = state.customTemplate;
     let cursor = startIndex;
     files.forEach((file) => {
       if (cursor >= total) return;
@@ -424,6 +446,7 @@
       reader.onload = async (ev) => {
         const dataUrl = ev.target.result;
         await ensureImageLoaded(dataUrl);
+        if (state !== targetState || state.customTemplate !== template || targetIdx >= getTotalSlots()) return;
         state.items[targetIdx] = {
           image: dataUrl,
           title: file.name.replace(/\.[^/.]+$/, ''),
@@ -439,11 +462,13 @@
   }
 
   async function loadReadingListTemplate() {
+    const targetState = state;
     const button = document.getElementById('readingListBtn');
     button.disabled = true;
     try {
       const template = window.WrapUp.createReadingListTemplate();
       await ensureImageLoaded(template.image);
+      if (state !== targetState) return;
       if (!imageCache.has(template.image)) {
         showToast('Could not load the built-in template.');
         return;
@@ -468,10 +493,12 @@
       showToast('Please select an image file (PNG or JPG).');
       return;
     }
+    const targetState = state;
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const dataUrl = ev.target.result;
       await ensureImageLoaded(dataUrl);
+      if (state !== targetState) return;
       const img = imageCache.get(dataUrl);
       if (!img) {
         showToast('Could not load template image.');
@@ -503,14 +530,40 @@
     reader.readAsDataURL(file);
   }
 
-  function renderFinishedImage() {
-    const finished = document.createElement('canvas');
-    window.WrapUp.renderWrapUp(finished, state, imageCache, {
+  function prepareFinishedImage(format, visibility = {}) {
+    const canvas = document.createElement('canvas');
+    window.WrapUp.renderWrapUp(canvas, { ...state, ...visibility }, imageCache, {
       showPlaceholders: false,
       selectedIndex: -1,
       adjustMode: false,
     });
-    return finished;
+    const title = draftName || state.customTemplate.name || 'Monthly wrap-up';
+    const base = title.replace(/\.[^/.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+    return {
+      dataUrl: canvas.toDataURL(mime, 0.95),
+      items: state.items.slice(0, getTotalSlots()).filter((item) => item?.image),
+      title,
+      month: draftMonth,
+      filename: `${base || 'monthly-reads'}-filled.${format}`,
+      width: canvas.width,
+      height: canvas.height,
+    };
+  }
+
+  function archiveFinishedImage({ file, ...snapshot }, action) {
+    saveDownloadedWrapUp(snapshot).then(
+      () => showToast(`${action} and saved to Library.`),
+      () => showToast(`${action}. Could not save a copy to Library.`, 5000)
+    );
+  }
+
+  function downloadFinishedImage(snapshot) {
+    const link = document.createElement('a');
+    link.download = snapshot.filename;
+    link.href = snapshot.dataUrl;
+    link.click();
+    archiveFinishedImage(snapshot, 'Downloaded');
   }
 
   function exportImage(format = 'png') {
@@ -518,37 +571,11 @@
       showToast('Upload a template image first!');
       return;
     }
-    const exportCanvas = renderFinishedImage();
-
     try {
-      const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
-      const dataUrl = exportCanvas.toDataURL(mime, 0.95);
-      const link = document.createElement('a');
-      const base = (state.customTemplate.name || 'monthly-reads')
-        .replace(/\.[^/.]+$/, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-');
-      link.download = `${base || 'monthly-reads'}-filled.${format}`;
-      link.href = dataUrl;
-      link.click();
-      const items = state.items.slice(0, getTotalSlots()).filter((item) => item?.image);
-      saveDownloadedWrapUp({
-        dataUrl,
-        items,
-        title: state.customTemplate.name || 'Monthly wrap-up',
-        filename: link.download,
-        width: exportCanvas.width,
-        height: exportCanvas.height,
-      }).then(
-        () => showToast('Downloaded and saved to Library.'),
-        () => showToast('Download started. Could not save a copy to Library.', 5000)
-      );
-    } catch (err) {
-      console.error(err);
-      showToast(
-        'Browser blocked export due to remote image CORS. Run start-server.ps1 or upload local cover files!',
-        5000
-      );
+      downloadFinishedImage(prepareFinishedImage(format));
+    } catch (error) {
+      console.error(error);
+      showToast('Could not export. Try uploading any online covers as files.', 5000);
     }
   }
 
@@ -580,9 +607,10 @@
       const row = document.createElement('div');
       row.className = 'saved-tpl-row';
       row.innerHTML = `
-        <button type="button" class="saved-tpl-load">${tpl.name}</button>
+        <button type="button" class="saved-tpl-load"></button>
         <button type="button" class="saved-tpl-del" title="Delete">&times;</button>
       `;
+      row.querySelector('.saved-tpl-load').textContent = tpl.name;
       row.querySelector('.saved-tpl-load').addEventListener('click', async () => {
         state.customTemplate = structuredClone(tpl.customTemplate);
         state.cornerRadius = tpl.cornerRadius != null ? tpl.cornerRadius : 0;
@@ -604,43 +632,113 @@
     const input = document.getElementById('searchInput');
     const status = document.getElementById('searchStatus');
     const grid = document.getElementById('searchResults');
-    const q = input.value.trim();
-    if (!q) return;
+    const query = input.value.trim();
+    if (!query) return;
 
-    status.textContent = `Searching ${activeMediaType}...`;
-    grid.innerHTML = '';
+    const request = ++searchRequest;
+    const searchState = state;
+    const media = activeMediaType;
+    const isCurrent = () => request === searchRequest && state === searchState;
+    status.textContent = `Searching ${media}…`;
+    grid.replaceChildren();
 
     try {
-      const results = await window.WrapUp.searchMedia(activeMediaType, q);
+      const results = await window.WrapUp.searchMedia(media, query);
+      if (!isCurrent()) return;
       if (!results.length) {
-        status.textContent = 'No covers found. Try another title or upload an image below.';
+        status.textContent = 'No covers found. Try another search or upload an image.';
         return;
       }
-      status.textContent = `Found ${results.length} covers — tap one to add to Slot ${selectedSlot + 1}`;
-      results.forEach((item) => {
+      status.textContent = results[0].isbn
+        ? 'Exact ISBN match · ' + results[0].isbn
+        : `Found ${results.length} ${results.length === 1 ? 'cover' : 'covers'}. Select one to add it to the current slot.`;
+
+      for (const item of results) {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'search-card';
-        card.innerHTML = `
-          <img src="${item.thumb}" alt="${item.title.replace(/"/g, '&quot;')}" loading="lazy" />
-          <div class="search-meta">
-            <span class="search-title">${item.title}</span>
-            <span class="search-sub">${item.subtitle}${item.year ? ` (${item.year})` : ''}</span>
-          </div>
-        `;
+        const image = document.createElement('img');
+        image.src = item.thumb;
+        image.alt = '';
+        image.loading = 'lazy';
+        const meta = document.createElement('span');
+        meta.className = 'search-meta';
+        const title = document.createElement('span');
+        title.className = 'search-title';
+        title.textContent = item.title;
+        const subtitle = document.createElement('span');
+        subtitle.className = 'search-sub';
+        subtitle.textContent = [item.subtitle, item.year].filter(Boolean).join(' · ');
+        const source = document.createElement('span');
+        source.className = 'search-source';
+        source.textContent = item.source;
+        meta.append(title, subtitle, source);
+        card.append(image, meta);
+
         card.addEventListener('click', async () => {
-          card.classList.add('adding');
-          await setSlotItem(selectedSlot, item.image, item.title);
-          card.classList.remove('adding');
-          if (getTotalSlots()) {
-            status.textContent = `Added "${item.title}"! Next target: Slot ${selectedSlot + 1}`;
+          if (!isCurrent()) return;
+          card.disabled = true;
+          try {
+            const added = await setSlotItem(selectedSlot, item.image, item.title, { author: media === 'books' ? item.subtitle : '' });
+            if (added && isCurrent()) status.textContent = `Added “${item.title}”. Next slot: ${selectedSlot + 1}.`;
+          } finally {
+            card.disabled = false;
           }
         });
         grid.appendChild(card);
-      });
+      }
     } catch {
-      status.textContent = 'Search failed (check internet connection). You can still upload local images!';
+      if (isCurrent()) status.textContent = 'Search failed. Check your connection or upload a cover image.';
     }
+  }
+
+  function bindCoverUrl() {
+    const form = document.getElementById('coverUrlForm');
+    const input = document.getElementById('coverUrlInput');
+    const title = document.getElementById('coverUrlTitle');
+    const button = document.getElementById('addCoverUrlBtn');
+    const status = document.getElementById('coverUrlStatus');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      let url;
+      try {
+        url = new URL(input.value.trim());
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
+      } catch {
+        status.textContent = 'Enter a direct HTTP or HTTPS image URL.';
+        return;
+      }
+      if (!getTotalSlots()) {
+        status.textContent = 'Choose a template with a cover slot first.';
+        return;
+      }
+
+      const index = selectedSlot;
+      const draft = state;
+      const template = state.customTemplate;
+      const original = state.items[index];
+      const label = title.value.trim();
+      button.disabled = true;
+      status.textContent = 'Checking that this image can be exported…';
+      try {
+        const { img } = await window.WrapUp.loadImage(url.href, { exportableOnly: true, useProxy: false });
+        if (state !== draft || state.customTemplate !== template || state.items[index] !== original
+          || selectedSlot !== index || index >= getTotalSlots()) {
+          status.textContent = 'The target slot changed. Select the slot and try again.';
+          return;
+        }
+        imageCache.set(url.href, img);
+        if (await setSlotItem(index, url.href, label)) {
+          form.reset();
+          status.textContent = `Cover added to slot ${index + 1}.`;
+        }
+      } catch {
+        status.textContent = 'This link could not be used in an export. Try uploading the image file instead.';
+      } finally {
+        button.disabled = false;
+      }
+    });
   }
 
   function applyCustomTemplateGrid() {
@@ -668,15 +766,90 @@
     render();
   }
 
+  function importSavedTemplates(imported) {
+    const saved = getSavedTemplates();
+    const existing = new Set(saved.map((entry) => JSON.stringify([entry.name, entry.customTemplate.image, entry.customTemplate.slots])));
+    let added = 0;
+    for (const entry of imported) {
+      const key = JSON.stringify([entry.name, entry.customTemplate.image, entry.customTemplate.slots]);
+      if (existing.has(key)) continue;
+      existing.add(key);
+      saved.push(entry);
+      added++;
+    }
+    const skipped = imported.length - added;
+    if (added && !saveTemplatesList(saved)) return { added: 0, skipped, failed: true };
+    if (added) renderSavedTemplatesList();
+    return { added, skipped };
+  }
+
   function bindEvents() {
+    window.WrapUp.bindDrafts({
+      current: () => ({ id: draftId, name: draftName, month: draftMonth, hasTemplate: Boolean(state.customTemplate) }),
+      list: async () => {
+        if (!draftStorage) throw new Error('Draft storage unavailable');
+        return draftStorage.list();
+      },
+      saveName: async (name, month) => {
+        const previous = { id: draftId, name: draftName, month: draftMonth };
+        draftId ||= crypto.randomUUID();
+        draftName = name;
+        draftMonth = month;
+        if (!await saveDraft()) {
+          ({ id: draftId, name: draftName, month: draftMonth } = previous);
+          throw new Error('Draft storage unavailable');
+        }
+      },
+      change: async (action, draft) => {
+        if (!draftStorage) throw new Error('Draft storage unavailable');
+        if (state.customTemplate || draftId) {
+          draftId ||= crypto.randomUUID();
+          draftName ||= state.customTemplate?.name || 'Untitled wrap-up';
+          if (!await saveDraft()) throw new Error('Could not save the current draft');
+        }
+        if (action === 'open') {
+          state = { ...structuredClone(DEFAULT_STATE), ...structuredClone(draft.state) };
+          draftId = draft.id;
+          draftName = draft.name;
+        } else {
+          state = action === 'duplicate'
+            ? { ...structuredClone(state), items: [] }
+            : structuredClone(DEFAULT_STATE);
+          draftId = action === 'duplicate' ? crypto.randomUUID() : '';
+          draftName = action === 'duplicate' ? `${draft.name} (copy)` : '';
+        }
+        draftMonth = draft.month;
+        selectedSlot = action === 'open' ? draft.selectedSlot || 0 : 0;
+        swapSourceSlot = null;
+        dragSourceSlot = null;
+        adjustSlotsMode = false;
+        syncFormControls();
+        render();
+        await preloadAllImages();
+        render(false);
+      },
+    });
+
+    window.WrapUp.bindSharing({
+      getSettings: () => {
+        if (state.customTemplate?.image) return state;
+        showToast('Choose a template before sharing.');
+        return null;
+      },
+      prepare: (visibility) => prepareFinishedImage('png', visibility),
+      save: archiveFinishedImage,
+      download: downloadFinishedImage,
+    });
+
     saveDownloadedWrapUp = window.WrapUp.bindLibrary({
+      getTemplates: getSavedTemplates,
+      importTemplates: importSavedTemplates,
       addToWrapUp: async (read) => {
         if (!getTotalSlots()) {
           showToast('Choose a template before adding a book.');
           return;
         }
-        await setSlotItem(selectedSlot, read.image, read.title, read);
-        showToast('Added to your wrap-up');
+        if (await setSlotItem(selectedSlot, read.image, read.title, read)) showToast('Added to your wrap-up');
       },
     });
 
@@ -894,10 +1067,16 @@
     // Cover search
     document.querySelectorAll('[data-media]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (activeMediaType === btn.dataset.media) return;
+        searchRequest++;
         activeMediaType = btn.dataset.media;
+        document.getElementById('searchResults').replaceChildren();
+        document.getElementById('searchStatus').textContent = activeMediaType === 'books'
+          ? 'Search by title, author, or ISBN to find a cover.'
+          : 'Search by title to find a cover.';
         document.querySelectorAll('[data-media]').forEach((b) => b.classList.toggle('active', b === btn));
         const input = document.getElementById('searchInput');
-        if (activeMediaType === 'books') input.placeholder = 'Search book title or author...';
+        if (activeMediaType === 'books') input.placeholder = 'Title, author, or ISBN';
         else if (activeMediaType === 'movies') input.placeholder = 'Search movie title...';
         else input.placeholder = 'Search album or artist...';
       });
@@ -907,6 +1086,8 @@
       e.preventDefault();
       runSearch();
     });
+
+    bindCoverUrl();
 
     // Cover uploads
     const bulkFileInput = document.getElementById('bulkFileInput');
@@ -1001,6 +1182,7 @@
           const action = btn.dataset.menuAction;
           if (action === 'upload-template') triggerTemplateUpload();
           else if (action === 'export-jpg') exportImage('jpg');
+          else if (action === 'share-wrap-up') document.getElementById('shareWrapUpBtn').click();
           else if (action === 'save-template') document.getElementById('saveTemplateBtn').click();
           else if (action === 'clear-all') document.getElementById('clearAllBtn').click();
         });
@@ -1052,7 +1234,7 @@
         customTemplate: structuredClone(state.customTemplate),
         cornerRadius: state.cornerRadius,
       });
-      saveTemplatesList(list.slice(0, 8));
+      if (!saveTemplatesList(list)) return;
       renderSavedTemplatesList();
       showToast(`Saved "${name.trim()}"`);
     });
@@ -1067,6 +1249,7 @@
   }
 
   async function init() {
+    draftMonth = window.WrapUp.localDay().slice(0, 7);
     const legacy = loadLegacyDraft();
     let stored;
     try {
@@ -1079,6 +1262,9 @@
     if (draft) {
       state = { ...state, ...draft.state };
       selectedSlot = draft.selectedSlot || 0;
+      draftId = draft.id || '';
+      draftName = draft.name || '';
+      draftMonth = draft.month || draftMonth;
       lastDraftSave = draft.savedAt;
       if (draft === legacy && draftStorage) saveDraft();
     }

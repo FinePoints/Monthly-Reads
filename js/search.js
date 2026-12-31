@@ -12,66 +12,134 @@
     return url;
   }
 
+  async function fetchBookData(url) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6500);
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      return response.ok ? await response.json() : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function normalizeISBN(value) {
+    const isbn = String(value || '').replace(/^isbn(?:-1[03])?[:\s]*/i, '').replace(/[\s-]/g, '').toUpperCase();
+    if (/^\d{9}[\dX]$/.test(isbn)) {
+      const sum = Array.from(isbn, (digit, index) => (digit === 'X' ? 10 : Number(digit)) * (10 - index))
+        .reduce((a, b) => a + b, 0);
+      if (sum % 11) return '';
+      const prefix = '978' + isbn.slice(0, 9);
+      const check = Array.from(prefix, (digit, index) => Number(digit) * (index % 2 ? 3 : 1))
+        .reduce((a, b) => a + b, 0);
+      return prefix + ((10 - check % 10) % 10);
+    }
+    if (!/^97[89]\d{10}$/.test(isbn)) return '';
+    const sum = Array.from(isbn, (digit, index) => Number(digit) * (index % 2 ? 3 : 1))
+      .reduce((a, b) => a + b, 0);
+    return sum % 10 ? '' : isbn;
+  }
+
+  function httpsCover(value) {
+    return typeof value === 'string' && /^https?:\/\//i.test(value)
+      ? value.replace(/^http:\/\//i, 'https://')
+      : '';
+  }
+
+  async function findExactBooks(query, isbn) {
+    const raw = query.replace(/^isbn(?:-1[03])?[:\s]*/i, '').replace(/[\s-]/g, '').toUpperCase();
+    const codes = [...new Set([raw, isbn])];
+    const keys = codes.map((code) => 'ISBN:' + code);
+    const [openLibrary, google] = await Promise.all([
+      fetchBookData('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=' + encodeURIComponent(keys.join(','))),
+      fetchBookData('https://www.googleapis.com/books/v1/volumes?maxResults=10&q=' + encodeURIComponent('isbn:' + isbn)),
+    ]);
+    const catalog = keys.map((key) => openLibrary?.[key]).find(Boolean);
+    const result = [];
+    const cover = httpsCover(catalog?.cover?.large || catalog?.cover?.medium || catalog?.cover?.small);
+    if (cover) {
+      result.push({
+        title: catalog.title || 'ISBN ' + isbn,
+        subtitle: catalog.authors?.[0]?.name || '',
+        year: /\b\d{4}\b/.exec(catalog.publish_date || '')?.[0] || '',
+        thumb: httpsCover(catalog.cover.medium) || cover,
+        image: cover,
+        source: 'Open Library',
+        isbn,
+      });
+    }
+    const editions = (google?.items || []).filter(({ volumeInfo }) =>
+      volumeInfo?.industryIdentifiers?.some(({ identifier }) => normalizeISBN(identifier) === isbn));
+    result.push(...googleResults(editions).map((book) => ({ ...book, isbn })));
+    return {
+      results: result.filter((book, index) => result.findIndex((other) => other.image === book.image) === index),
+      title: catalog?.title || editions[0]?.volumeInfo?.title,
+      author: catalog?.authors?.[0]?.name || editions[0]?.volumeInfo?.authors?.[0],
+    };
+  }
+
+  function googleResults(items) {
+    return items.flatMap(({ volumeInfo: info = {} }) => {
+      const thumb = httpsCover(info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail).replace(/&edge=curl/gi, '');
+      return thumb ? [{
+        title: info.title || 'Untitled',
+        subtitle: info.authors?.[0] || '',
+        year: info.publishedDate?.slice(0, 4) || '',
+        thumb,
+        image: thumb.replace(/zoom=\d/i, 'zoom=2'),
+        source: 'Google Books',
+      }] : [];
+    });
+  }
+
   async function searchBooks(query) {
-    const q = encodeURIComponent(query.trim());
-    const results = [];
+    const isbn = normalizeISBN(query);
+    let search = query;
+    if (isbn) {
+      const exact = await findExactBooks(query, isbn);
+      if (exact.results.length) return exact.results;
+      if (exact.title) search = [exact.title, exact.author].filter(Boolean).join(' ');
+    }
+
+    const q = encodeURIComponent(search.trim());
+    const [openLibrary, google, apple] = await Promise.all([
+      fetchBookData('https://openlibrary.org/search.json?q=' + q + '&limit=16&fields=title,author_name,cover_i,first_publish_year'),
+      fetchBookData('https://www.googleapis.com/books/v1/volumes?q=' + q + '&maxResults=12'),
+      fetchBookData('https://itunes.apple.com/search?term=' + q + '&media=ebook&entity=ebook&limit=12'),
+    ]);
+    const openResults = (openLibrary?.docs || []).filter((doc) => Number.isInteger(doc.cover_i)).map((doc) => ({
+      title: doc.title || 'Untitled',
+      subtitle: doc.author_name?.[0] || '',
+      year: doc.first_publish_year || '',
+      thumb: 'https://covers.openlibrary.org/b/id/' + doc.cover_i + '-M.jpg',
+      image: 'https://covers.openlibrary.org/b/id/' + doc.cover_i + '-L.jpg',
+      source: 'Open Library',
+    }));
+    const appleResults = (apple?.results || []).flatMap((book) => {
+      const thumb = httpsCover(book.artworkUrl100);
+      return book.kind === 'ebook' && thumb ? [{
+        title: book.trackName || 'Untitled',
+        subtitle: book.artistName || '',
+        year: book.releaseDate?.slice(0, 4) || '',
+        thumb,
+        image: thumb.replace(/\/\d+x\d+bb(?=\.)/, '/600x600bb'),
+        source: 'Apple Books',
+      }] : [];
+    });
     const seen = new Set();
-
-    const tasks = [
-      // Open Library Search
-      fetch(`https://openlibrary.org/search.json?q=${q}&limit=16&fields=title,author_name,cover_i,first_publish_year`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (!data || !Array.isArray(data.docs)) return;
-          for (const doc of data.docs) {
-            if (!doc.cover_i) continue;
-            const key = `${(doc.title || '').toLowerCase()}|${(doc.author_name?.[0] || '').toLowerCase()}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            results.push({
-              title: doc.title || 'Untitled',
-              subtitle: doc.author_name ? doc.author_name[0] : '',
-              year: doc.first_publish_year || '',
-              thumb: `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`,
-              image: `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`,
-              source: 'Open Library',
-            });
-          }
-        })
-        .catch(() => {}),
-
-      // Google Books Search
-      fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=12`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (!data || !Array.isArray(data.items)) return;
-          for (const item of data.items) {
-            const info = item.volumeInfo || {};
-            const links = info.imageLinks || {};
-            const rawThumb = links.thumbnail || links.smallThumbnail;
-            if (!rawThumb) continue;
-            const cleanUrl = rawThumb
-              .replace(/^http:\/\//i, 'https://')
-              .replace(/&edge=curl/gi, '');
-            const highRes = cleanUrl.replace(/zoom=\d/i, 'zoom=2');
-            const key = `${(info.title || '').toLowerCase()}|${(info.authors?.[0] || '').toLowerCase()}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            results.push({
-              title: info.title || 'Untitled',
-              subtitle: info.authors ? info.authors[0] : '',
-              year: info.publishedDate ? info.publishedDate.slice(0, 4) : '',
-              thumb: cleanUrl,
-              image: highRes,
-              source: 'Google Books',
-            });
-          }
-        })
-        .catch(() => {}),
-    ];
-
-    await Promise.all(tasks);
-    return results.slice(0, 24);
+    function takeUnique(results) {
+      return results.filter((book) => {
+        const key = [book.title, book.subtitle].map((value) => value.trim().toLowerCase()).join('|');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+    const primary = takeUnique([...openResults, ...googleResults(google?.items || [])]);
+    const fallback = takeUnique(appleResults).slice(0, primary.length ? 6 : 12);
+    return [...primary.slice(0, 24 - fallback.length), ...fallback];
   }
 
   async function searchMovies(query) {
@@ -119,30 +187,46 @@
     return searchBooks(query);
   }
 
-  /**
-   * Loads an image cleanly for canvas rendering, trying CORS-enabled first.
-   */
-  function loadImage(url) {
+  function requestImage(url, anonymous) {
     return new Promise((resolve, reject) => {
-      const targetUrl = getProxiedImageUrl(url);
       const img = new Image();
-      if (!targetUrl.startsWith('data:') && !targetUrl.startsWith('blob:')) {
-        img.crossOrigin = 'anonymous';
-      }
-      img.onload = () => resolve({ img, tainted: false });
-      img.onerror = () => {
-        // Fallback without crossOrigin if remote host doesn't send CORS headers
-        if (img.crossOrigin) {
-          const fallback = new Image();
-          fallback.onload = () => resolve({ img: fallback, tainted: true });
-          fallback.onerror = () => reject(new Error('Failed to load image'));
-          fallback.src = url;
-        } else {
-          reject(new Error('Failed to load image'));
-        }
+      if (anonymous) img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'no-referrer';
+      const timeout = setTimeout(() => {
+        img.onload = null;
+        img.onerror = null;
+        img.removeAttribute('src');
+        reject(new Error('Image request timed out'));
+      }, 10000);
+      img.onload = () => {
+        clearTimeout(timeout);
+        resolve(img);
       };
-      img.src = targetUrl;
+      img.onerror = () => {
+        clearTimeout(timeout);
+        reject(new Error('Failed to load image'));
+      };
+      img.src = url;
     });
+  }
+
+  async function loadImage(url, { exportableOnly = false, useProxy = true } = {}) {
+    const local = url.startsWith('data:') || url.startsWith('blob:');
+    try {
+      return { img: await requestImage(url, !local), tainted: false };
+    } catch (error) {
+      if (local || exportableOnly) throw error;
+    }
+
+    const proxy = useProxy ? getProxiedImageUrl(url) : url;
+    if (proxy !== url) {
+      try {
+        return { img: await requestImage(proxy, false), tainted: false };
+      } catch {
+        // Keep the existing preview fallback if the local image proxy is unavailable.
+      }
+    }
+    return { img: await requestImage(url, false), tainted: true };
   }
 
   window.WrapUp.searchMedia = searchMedia;
