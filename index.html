@@ -3,25 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f1117" />
+  <meta name="theme-color" content="#211019" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Monthly Reads — Reading Template Filler</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-icon">☽</span>
+      <span class="brand-icon" aria-hidden="true">♥</span>
       <div>
         <h1>Monthly Reads</h1>
-        <span class="brand-sub">Book &amp; Media Template Filler</span>
+        <span class="brand-sub">The After Dark Edition</span>
       </div>
     </div>
 
@@ -61,7 +61,7 @@
       <!-- TAB 1: COVERS -->
       <section id="tab-covers" class="tab-panel active">
         <div class="panel-group">
-          <label class="group-label">Search Covers</label>
+          <label class="group-label" for="searchInput">Find a cover</label>
           <div class="pill-row">
             <button type="button" class="pill active" data-media="books">Books</button>
             <button type="button" class="pill" data-media="movies">Movies</button>
@@ -238,10 +238,15 @@
       <div class="canvas-stage">
         <!-- Empty state when no template is uploaded yet -->
         <div id="emptyTemplateState" class="empty-template-state">
-          <div class="empty-icon">🖼</div>
-          <h2>Upload Your Reading Template</h2>
-          <p>Drop a blank wrap-up template (PNG or JPG) here and we'll automatically find where each book cover goes.</p>
-          <button type="button" id="emptyUploadBtn" class="btn btn-primary">Choose Template Image</button>
+          <div class="empty-copy">
+            <h2>Your monthly <br /><em>wrap-up</em></h2>
+            <p>From slow burns to spicy favorites, give this month’s reads a place on the shelf. Start with a blank PNG or JPG template.</p>
+            <button type="button" id="emptyUploadBtn" class="btn btn-primary">Choose Template Image</button>
+          </div>
+          <div class="book-art" aria-hidden="true">
+            <span class="book book-back"></span>
+            <span class="book book-front"><span>♥</span></span>
+          </div>
         </div>
 
         <div id="canvasWrapper" class="canvas-wrapper" hidden>
