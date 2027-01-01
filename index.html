@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="4031a508acbace2d" />
+  <meta name="monthly-reads-version" content="c92e7993371e316f" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -352,6 +352,7 @@
               <span class="visually-hidden">Find by title, author, or series</span>
               <input type="search" id="librarySearch" placeholder="Search books, authors, or series" />
             </label>
+            <button type="button" class="btn btn-primary btn-sm" id="addBookBtn">+ Add Book</button>
             <button type="button" class="btn btn-secondary btn-sm" id="addDnfBtn">Log DNF</button>
             <details class="library-filters" id="libraryFilters">
               <summary class="btn btn-secondary btn-sm">Filters</summary>
@@ -457,8 +458,35 @@
         <ul id="rereadDates" class="reread-dates"></ul>
       </section>
       <form id="readDetailsForm" class="project-form">
-        <label>Title <input name="title" required maxlength="300" /></label>
-        <label>Author <input name="author" maxlength="300" /></label>
+        <label>Title <input name="title" required maxlength="300" placeholder="Book title" /></label>
+        <label>Author <input name="author" maxlength="300" placeholder="Author name" /></label>
+        <div class="project-fields">
+          <label>Star rating
+            <select name="rating">
+              <option value="0">Unrated</option>
+              <option value="5">5 ★</option>
+              <option value="4.5">4.5 ★</option>
+              <option value="4">4 ★</option>
+              <option value="3.5">3.5 ★</option>
+              <option value="3">3 ★</option>
+              <option value="2.5">2.5 ★</option>
+              <option value="2">2 ★</option>
+              <option value="1.5">1.5 ★</option>
+              <option value="1">1 ★</option>
+              <option value="0.5">0.5 ★</option>
+            </select>
+          </label>
+          <label>Spice rating
+            <select name="spice">
+              <option value="0">Unrated</option>
+              <option value="1">🌶 1 · Just a tease</option>
+              <option value="2">🌶 2 · Getting warm</option>
+              <option value="3">🌶 3 · Door wide open</option>
+              <option value="4">🌶 4 · Do not disturb</option>
+              <option value="5">🌶 5 · Absolutely filthy</option>
+            </select>
+          </label>
+        </div>
         <label>Reading status
           <select name="readingStatus">
             <option value="finished">Finished</option>
@@ -472,11 +500,16 @@
           <label>Book number <input name="seriesNumber" type="number" min="1" max="999" /></label>
           <label>Books in series <input name="seriesTotal" type="number" min="1" max="999" /></label>
         </div>
+        <div class="library-actions">
+          <button type="button" id="detailsCoverBtn" class="btn btn-secondary btn-sm">Upload Cover (optional)</button>
+          <span id="detailsCoverName" class="muted-hint"></span>
+          <input type="file" id="detailsCoverInput" accept="image/*" hidden />
+        </div>
         <label>Private notes <textarea name="notes" rows="3" maxlength="5000"></textarea></label>
         <label class="toggle-row"><input name="reread" type="checkbox" /> Would reread</label>
         <p id="readDetailsStatus" class="muted-hint" role="status"></p>
         <div class="library-actions">
-          <button type="submit" class="btn btn-primary">Save Details</button>
+          <button type="submit" id="saveReadDetailsBtn" class="btn btn-primary">Save Details</button>
           <button type="button" id="closeReadDetailsBtn" class="btn btn-secondary">Cancel</button>
         </div>
       </form>
@@ -590,7 +623,7 @@
   <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
   <script defer src="js/account.js?v=8b50ae1531d4c5c2"></script>
-  <script defer src="js/library.js?v=287b96f1faf27da5"></script>
+  <script defer src="js/library.js?v=e78fde10d2aeef26"></script>
   <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
   <script defer src="js/app.js?v=0f98c803f7484a9d"></script>
 </body>

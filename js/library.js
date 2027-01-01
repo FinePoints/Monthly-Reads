@@ -452,7 +452,12 @@
     const rereadStatus = document.getElementById('rereadStatus');
     const rereadList = document.getElementById('rereadDates');
     let editingRead;
+    let pendingDetailsCover = '';
     let savingReread = false;
+    const detailsCoverBtn = document.getElementById('detailsCoverBtn');
+    const detailsCoverInput = document.getElementById('detailsCoverInput');
+    const detailsCoverName = document.getElementById('detailsCoverName');
+    const saveReadDetailsBtn = document.getElementById('saveReadDetailsBtn');
     const exportButton = document.getElementById('exportLibraryBtn');
     const importButton = document.getElementById('importLibraryBtn');
     const importInput = document.getElementById('importLibraryInput');
@@ -631,14 +636,24 @@
       if (validDate(date) && date <= window.WrapUp.localDay()) changeReread(date, true);
     });
 
-    function openReadDetails(read) {
+    function openReadDetails(read, defaultStatus = 'finished') {
       editingRead = read;
+      pendingDetailsCover = '';
       detailsForm.reset();
-      document.getElementById('readDetailsHeading').textContent = read ? 'Book Details' : 'Log Did Not Finish';
+      if (detailsCoverInput) detailsCoverInput.value = '';
+      if (detailsCoverName) detailsCoverName.textContent = read?.image ? 'Current cover kept' : '';
+      document.getElementById('readDetailsHeading').textContent = read
+        ? 'Book Details'
+        : defaultStatus === 'dnf' ? 'Log Did Not Finish' : 'Add Book';
+      if (saveReadDetailsBtn) {
+        saveReadDetailsBtn.textContent = read ? 'Save Details' : 'Add to Library';
+      }
       for (const field of ['title', 'author', 'series', 'seriesNumber', 'seriesTotal', 'notes', 'dnfReason']) {
         detailsForm.elements[field].value = read?.[field] || '';
       }
-      detailsForm.elements.readingStatus.value = read && isFinished(read) ? 'finished' : 'dnf';
+      detailsForm.elements.rating.value = String(read?.rating || 0);
+      detailsForm.elements.spice.value = String(read?.spice || 0);
+      detailsForm.elements.readingStatus.value = read ? (isFinished(read) ? 'finished' : 'dnf') : defaultStatus;
       detailsForm.elements.finishedOn.value = read?.finishedOn || (read?.dateUnknown ? '' : window.WrapUp.localDay(read?.savedAt));
       detailsForm.elements.reread.checked = Boolean(read?.reread);
       detailsStatus.textContent = '';
@@ -801,7 +816,21 @@
     });
     search.addEventListener('input', render);
     for (const control of [readStatus, starsFilter, spiceFilter]) control.addEventListener('change', render);
-    document.getElementById('addDnfBtn').addEventListener('click', () => openReadDetails(null));
+    document.getElementById('addBookBtn').addEventListener('click', () => openReadDetails(null, 'finished'));
+    document.getElementById('addDnfBtn').addEventListener('click', () => openReadDetails(null, 'dnf'));
+    if (detailsCoverBtn && detailsCoverInput) {
+      detailsCoverBtn.addEventListener('click', () => detailsCoverInput.click());
+      detailsCoverInput.addEventListener('change', () => {
+        const file = detailsCoverInput.files[0];
+        if (!file || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          pendingDetailsCover = String(reader.result || '');
+          if (detailsCoverName) detailsCoverName.textContent = file.name;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
     detailsForm.elements.readingStatus.addEventListener('change', syncReadStatus);
     document.getElementById('closeReadDetailsBtn').addEventListener('click', () => detailsDialog.close());
     detailsForm.addEventListener('submit', async (event) => {
@@ -813,7 +842,9 @@
         detailsStatus.textContent = 'Enter a title.';
         return;
       }
-      const fields = { title, reread: form.has('reread'), readingStatus: form.get('readingStatus') };
+      const rating = Math.max(0, Math.min(5, Number(form.get('rating')) || 0));
+      const spice = Math.max(0, Math.min(5, Math.round(Number(form.get('spice')) || 0)));
+      const fields = { title, rating, spice, reread: form.has('reread'), readingStatus: form.get('readingStatus') };
       fields.dnfReason = String(form.get('dnfReason')).trim();
       for (const key of ['author', 'finishedOn', 'series', 'notes']) fields[key] = String(form.get(key)).trim();
       fields.dateUnknown = !fields.finishedOn;
@@ -821,6 +852,10 @@
       if (fields.seriesTotal && fields.seriesNumber > fields.seriesTotal) {
         detailsStatus.textContent = 'Book number is higher than the series total.';
         return;
+      }
+      if (pendingDetailsCover) {
+        fields.image = pendingDetailsCover;
+        fields.coverConfirmed = true;
       }
       try {
         let savedRecord = null;
@@ -855,6 +890,7 @@
           search.value = '';
           starsFilter.value = '';
           spiceFilter.value = '';
+          status.textContent = `Added “${title}” to your library.` + (savedRecord?.image ? '' : ' Tap Find Cover on its card to add cover art.');
         }
         await refreshShelf();
       } catch {
