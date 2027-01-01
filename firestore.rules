@@ -2,7 +2,7 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // User profile, reading preferences survey, privacy settings, and tier flag.
+    // User profile, reading preferences survey, privacy settings, goals, streak, and tier flag.
     // Users can create/update their own profile, but cannot self-upgrade their tier.
     match /users/{userId} {
       allow read: if request.auth != null && request.auth.uid == userId;
@@ -19,13 +19,20 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Community-shared content warnings (readable by signed-in users, creatable/votable by signed-in users).
+    // Community-shared content warnings (readable and votable by signed-in users).
     match /contentWarnings/{warningId} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
         && request.resource.data.severity in ['minor', 'moderate', 'graphic']
         && request.resource.data.votes is int
         && request.resource.data.votes >= 1;
+    }
+
+    // Social & Community collections (buddy reads, book clubs, challenges, giveaways).
+    match /community/{docId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null;
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
     }
 
     // Deny everything else by default.

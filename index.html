@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="5f19d8b08d6fa633" />
+  <meta name="monthly-reads-version" content="cd6b2c0ea749a6a0" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=9a79ed2b42d15c99" />
+  <link rel="stylesheet" href="styles.css?v=8ce834f85d68c83a" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -341,6 +341,7 @@
             <button type="button" class="tab-btn" data-library-view="wrapups" aria-controls="libraryWrapups" aria-pressed="false">Wrap-Ups</button>
             <button type="button" class="tab-btn" data-library-view="series" aria-controls="librarySeries" aria-pressed="false">Series</button>
             <button type="button" class="tab-btn" data-library-view="missing" aria-controls="libraryMissingCovers" aria-pressed="false">Missing Covers</button>
+            <button type="button" class="tab-btn" data-library-view="community" aria-controls="libraryCommunity" aria-pressed="false">Community</button>
           </nav>
           <label class="library-search library-month" id="libraryMonthFilter">
             <span class="visually-hidden">Shelf month</span>
@@ -410,6 +411,16 @@
         <section class="library-view" id="libraryMissingCovers" aria-label="Missing covers" hidden>
           <p id="missingCoverStatus" class="muted-hint library-result-count" role="status"></p>
           <div id="missingCoverList" class="project-list missing-cover-list"></div>
+        </section>
+
+        <section class="library-view" id="libraryCommunity" aria-label="Social and community" hidden>
+          <div class="pill-row community-subtabs">
+            <button type="button" class="pill active" data-community-view="buddy" aria-pressed="true">Buddy Reads</button>
+            <button type="button" class="pill" data-community-view="clubs" aria-pressed="false">Book Clubs</button>
+            <button type="button" class="pill" data-community-view="challenges" aria-pressed="false">Challenges</button>
+            <button type="button" class="pill" data-community-view="giveaways" aria-pressed="false">Follows &amp; Giveaways</button>
+          </div>
+          <div id="communityContent"></div>
         </section>
       </div>
     </section>
@@ -940,7 +951,8 @@
   <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
   <script defer src="js/account.js?v=b4da1449a6fc9b50"></script>
-  <script defer src="js/library.js?v=8389dbd22d63a565"></script>
+  <script defer src="js/community.js?v=2961d49669e4bca0"></script>
+  <script defer src="js/library.js?v=64c6404b04357553"></script>
   <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
   <script defer src="js/app.js?v=0f98c803f7484a9d"></script>
 </body>

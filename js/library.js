@@ -809,7 +809,7 @@
         button.setAttribute('aria-pressed', String(active));
         document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
       }
-      monthFilter.hidden = view === 'series' || view === 'missing';
+      monthFilter.hidden = view === 'series' || view === 'missing' || view === 'community';
       if (view === 'missing') renderMissingCovers();
       filters.open = false;
     }
@@ -1869,6 +1869,7 @@
     });
 
     window.WrapUp.account?.bind({ mergeCloudReads, refreshShelf });
+    window.WrapUp.bindCommunity?.();
 
     return async function saveDownloadedWrapUp({ dataUrl, items, ...details }) {
       const [records, image] = await Promise.all([
