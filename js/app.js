@@ -402,6 +402,12 @@
       spice: savedRead?.spice ?? prev.spice ?? 0,
       author: savedRead?.author || '',
       libraryReadId: savedRead?.id,
+      ...(savedRead?.authors?.length ? { authors: savedRead.authors } : {}),
+      ...(savedRead?.isbn ? { isbn: savedRead.isbn } : {}),
+      ...(savedRead?.description ? { description: savedRead.description } : {}),
+      ...(savedRead?.totalPages ? { totalPages: savedRead.totalPages } : {}),
+      ...(savedRead?.genres?.length ? { genres: savedRead.genres } : {}),
+      ...(savedRead?.format ? { format: savedRead.format } : {}),
     };
     selectedSlot = findNextSlot(Math.min(index + 1, total - 1));
     render();
@@ -670,7 +676,15 @@
           if (!isCurrent()) return;
           card.disabled = true;
           try {
-            const added = await setSlotItem(selectedSlot, item.image, item.title, { author: media === 'books' ? item.subtitle : '' });
+            const added = await setSlotItem(selectedSlot, item.image, item.title, media === 'books' ? {
+              author: item.author || item.subtitle || '',
+              authors: item.authors,
+              isbn: item.isbn,
+              description: item.description,
+              totalPages: item.totalPages,
+              genres: item.genres,
+              format: item.format,
+            } : { author: '' });
             if (added && isCurrent()) status.textContent = `Added “${item.title}”. Next slot: ${selectedSlot + 1}.`;
           } finally {
             card.disabled = false;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="d95d50967633df7d" />
+  <meta name="monthly-reads-version" content="ef0f79f62901bbb5" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=fa9f964cae278ba4" />
+  <link rel="stylesheet" href="styles.css?v=3547e7acbfa729a8" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -488,12 +488,13 @@
       </section>
       <form id="readDetailsForm" class="project-form">
         <div class="isbn-lookup-box">
-          <label for="detailsIsbnLookup" class="group-label">Auto-fill from ISBN</label>
+          <label for="detailsIsbnLookup" class="group-label">Auto-fill by Title, Author, or ISBN</label>
           <div class="search-bar">
-            <input type="text" id="detailsIsbnLookup" maxlength="25" placeholder="Enter 10- or 13-digit ISBN (e.g. 9781649374042)" autocomplete="off" />
-            <button type="button" id="lookupIsbnBtn" class="btn btn-secondary btn-sm">Lookup</button>
+            <input type="text" id="detailsIsbnLookup" maxlength="200" placeholder="Title, author, or ISBN (e.g. Fourth Wing)" autocomplete="off" />
+            <button type="button" id="lookupIsbnBtn" class="btn btn-secondary btn-sm">Find Book</button>
           </div>
           <p id="detailsIsbnStatus" class="muted-hint" role="status"></p>
+          <div id="detailsBookResults" class="details-book-results" hidden></div>
         </div>
         <label>Title <input name="title" required maxlength="300" placeholder="Book title" /></label>
         <label>Author(s) <input name="author" maxlength="300" placeholder="Author name (comma-separated for multiple)" /></label>
@@ -952,7 +953,7 @@
   <script defer src="js/updates.js?v=7f0ab856c9ece1a7"></script>
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
   <script defer src="js/renderer.js?v=d1fb1e9a332c9c79"></script>
-  <script defer src="js/search.js?v=8379ea507577b994"></script>
+  <script defer src="js/search.js?v=c333cfe1b652b565"></script>
   <script defer src="js/isbn-scanner.js?v=06d23fa4e00fe9d1"></script>
   <script defer src="js/reports.js?v=5652fe261e42d982"></script>
   <script defer src="js/reading-import.js?v=0e881bac262e374f"></script>
@@ -960,8 +961,8 @@
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
   <script defer src="js/account.js?v=b4da1449a6fc9b50"></script>
   <script defer src="js/community.js?v=2961d49669e4bca0"></script>
-  <script defer src="js/library.js?v=4a153f6da6e9b847"></script>
+  <script defer src="js/library.js?v=7c7bdfbc1beb66d0"></script>
   <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
-  <script defer src="js/app.js?v=0f98c803f7484a9d"></script>
+  <script defer src="js/app.js?v=eca9a366a843f2a3"></script>
 </body>
 </html>

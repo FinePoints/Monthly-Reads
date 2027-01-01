@@ -1740,6 +1740,73 @@ body:has(.install-banner:not([hidden])) .app-update {
   margin-bottom: 0;
 }
 
+.details-book-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-width: 100%;
+  margin-top: 4px;
+}
+
+.details-book-results[hidden] {
+  display: none;
+}
+
+.details-book-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.details-book-option:hover {
+  border-color: var(--accent);
+}
+
+.details-book-option img {
+  width: 34px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+  background: #0d0f14;
+}
+
+.details-book-option-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.details-book-option-meta strong {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.details-book-option-meta span {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .book-meta-details {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border);

@@ -76,7 +76,7 @@
     const id = item.libraryReadId || hex(new Uint8Array(
       await crypto.subtle.digest('SHA-256', new TextEncoder().encode(item.image))
     ));
-    return {
+    const record = {
       id,
       image: item.image,
       title: item.title || 'Untitled read',
@@ -85,6 +85,25 @@
       spice: item.spice || 0,
       savedAt: Date.now(),
     };
+    if (Array.isArray(item.authors) && item.authors.length) record.authors = item.authors;
+    if (typeof item.description === 'string' && item.description) record.description = item.description;
+    if (Array.isArray(item.genres) && item.genres.length) record.genres = item.genres;
+    if (typeof item.isbn === 'string' && item.isbn) record.isbn = item.isbn;
+    if (item.totalPages || item.isbn) {
+      const fmt = validEditionFormats.includes(item.format) ? item.format : 'print';
+      const editionId = item.isbn ? `${fmt}-${item.isbn}` : fmt;
+      const edition = {
+        id: editionId,
+        format: fmt,
+        ...(item.isbn ? { isbn: item.isbn } : {}),
+        ...(item.image ? { coverImage: item.image } : {}),
+        ...(item.totalPages ? { totalPages: item.totalPages } : {}),
+      };
+      record.editionId = editionId;
+      record.edition = edition;
+      record.editions = [edition];
+    }
+    return record;
   }
 
   const backupStores = ['reads', 'drafts', 'wrapUpImages'];
@@ -556,6 +575,7 @@
     const detailsIsbnLookup = document.getElementById('detailsIsbnLookup');
     const lookupIsbnBtn = document.getElementById('lookupIsbnBtn');
     const detailsIsbnStatus = document.getElementById('detailsIsbnStatus');
+    const detailsBookResults = document.getElementById('detailsBookResults');
 
     // Yearly Goals & Opt-in Daily Reading Streak
     const GOALS_STORAGE_KEY = 'monthly_reads_goals_streak_v1';
@@ -1129,6 +1149,10 @@
       if (detailsCoverName) detailsCoverName.textContent = read?.image ? 'Current cover kept' : '';
       if (detailsIsbnLookup) detailsIsbnLookup.value = read?.isbn || read?.edition?.isbn || '';
       if (detailsIsbnStatus) detailsIsbnStatus.textContent = '';
+      if (detailsBookResults) {
+        detailsBookResults.hidden = true;
+        detailsBookResults.replaceChildren();
+      }
       document.getElementById('readDetailsHeading').textContent = read
         ? 'Book Details'
         : defaultStatus === 'dnf' ? 'Log Did Not Finish' : 'Add Book';
@@ -1422,58 +1446,95 @@
         reader.readAsDataURL(file);
       });
     }
+    function applyBookMetadataToForm(book) {
+      if (!book) return;
+      if (book.title) detailsForm.elements.title.value = book.title;
+      if (book.author) detailsForm.elements.author.value = book.author;
+      if (book.description && detailsForm.elements.description) detailsForm.elements.description.value = book.description;
+      if (book.isbn && detailsForm.elements.isbn) detailsForm.elements.isbn.value = book.isbn;
+      if (book.totalPages && detailsForm.elements.totalPages) {
+        detailsForm.elements.totalPages.value = String(book.totalPages);
+        if (detailsForm.elements.editionFormat && !detailsForm.elements.editionFormat.value) {
+          detailsForm.elements.editionFormat.value = book.format || 'print';
+          syncEditionFormatFields();
+        }
+      }
+      if (book.genres?.length) {
+        const matched = new Set(book.genres);
+        detailsForm.querySelectorAll('[data-book-chip-group="genres"] [data-book-chip]').forEach((btn) => {
+          if (matched.has(btn.dataset.bookChip)) {
+            btn.classList.add('active');
+            btn.setAttribute('aria-pressed', 'true');
+          }
+        });
+      }
+      if (book.cover) {
+        pendingDetailsCover = book.cover;
+        if (detailsCoverName) detailsCoverName.textContent = 'Cover found from search';
+      }
+      const metaDetails = document.getElementById('bookMetaDetails');
+      if (metaDetails && (book.description || book.totalPages || book.genres?.length || book.isbn)) metaDetails.open = true;
+      if (detailsBookResults) {
+        detailsBookResults.hidden = true;
+        detailsBookResults.replaceChildren();
+      }
+      if (detailsIsbnStatus) {
+        detailsIsbnStatus.textContent = `Auto-filled “${book.title || book.isbn}”`
+          + (book.author ? ` by ${book.author}` : '')
+          + (book.totalPages ? ` · ${book.totalPages} pp` : '') + '.';
+      }
+    }
+
     async function runDetailsIsbnLookup() {
       const raw = (detailsIsbnLookup?.value || '').trim();
       if (!raw) {
-        if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Enter an ISBN-10 or ISBN-13 to look up.';
+        if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Enter a title, author, or ISBN to search.';
         return;
       }
       if (lookupIsbnBtn) lookupIsbnBtn.disabled = true;
-      if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Looking up book details…';
+      if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Searching books…';
+      if (detailsBookResults) {
+        detailsBookResults.hidden = true;
+        detailsBookResults.replaceChildren();
+      }
       try {
-        const book = await window.WrapUp.lookupBookByISBN(raw);
-        if (!book) {
-          if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'No book found for that ISBN. You can enter details manually.';
+        const results = await window.WrapUp.searchBookCatalog(raw);
+        if (!results.length) {
+          if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'No matching books found. You can enter details manually.';
           return;
         }
-        if (book.title) detailsForm.elements.title.value = book.title;
-        if (book.author) detailsForm.elements.author.value = book.author;
-        if (book.description && detailsForm.elements.description) detailsForm.elements.description.value = book.description;
-        if (detailsForm.elements.isbn) detailsForm.elements.isbn.value = book.isbn;
-        if (detailsIsbnLookup) detailsIsbnLookup.value = book.isbn;
-        if (book.totalPages && detailsForm.elements.totalPages) {
-          detailsForm.elements.totalPages.value = String(book.totalPages);
-          if (detailsForm.elements.editionFormat && !detailsForm.elements.editionFormat.value) {
-            detailsForm.elements.editionFormat.value = book.format || 'print';
-            syncEditionFormatFields();
-          }
+        if (results.length === 1) {
+          applyBookMetadataToForm(results[0]);
+          return;
         }
-        if (book.genres?.length) {
-          const matched = new Set(book.genres);
-          detailsForm.querySelectorAll('[data-book-chip-group="genres"] [data-book-chip]').forEach((btn) => {
-            if (matched.has(btn.dataset.bookChip)) {
-              btn.classList.add('active');
-              btn.setAttribute('aria-pressed', 'true');
+        if (detailsIsbnStatus) detailsIsbnStatus.textContent = `Found ${results.length} books — select one to auto-fill:`;
+        if (detailsBookResults) {
+          detailsBookResults.hidden = false;
+          detailsBookResults.replaceChildren(...results.map((book) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'details-book-option';
+            if (book.thumb) {
+              const img = document.createElement('img');
+              img.src = book.thumb;
+              img.alt = '';
+              img.loading = 'lazy';
+              btn.append(img);
             }
-          });
+            const meta = document.createElement('div');
+            meta.className = 'details-book-option-meta';
+            const titleEl = document.createElement('strong');
+            titleEl.textContent = book.title;
+            const subEl = document.createElement('span');
+            subEl.textContent = [book.author, book.year, book.totalPages ? `${book.totalPages} pp` : ''].filter(Boolean).join(' · ');
+            meta.append(titleEl, subEl);
+            btn.append(meta);
+            btn.addEventListener('click', () => applyBookMetadataToForm(book));
+            return btn;
+          }));
         }
-        if (book.cover) {
-          pendingDetailsCover = book.cover;
-          if (detailsCoverName) detailsCoverName.textContent = 'Cover found from ISBN';
-        }
-        const metaDetails = document.getElementById('bookMetaDetails');
-        if (metaDetails && (book.description || book.totalPages || book.genres?.length)) metaDetails.open = true;
-        if (detailsIsbnStatus) {
-          detailsIsbnStatus.textContent = `Loaded “${book.title || book.isbn}”`
-            + (book.author ? ` by ${book.author}` : '')
-            + (book.totalPages ? ` · ${book.totalPages} pp` : '') + '.';
-        }
-      } catch (err) {
-        if (detailsIsbnStatus) {
-          detailsIsbnStatus.textContent = err?.message === 'INVALID_ISBN'
-            ? 'Please enter a valid 10- or 13-digit ISBN.'
-            : 'Could not reach book lookup services right now.';
-        }
+      } catch {
+        if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Could not reach book lookup services right now.';
       } finally {
         if (lookupIsbnBtn) lookupIsbnBtn.disabled = false;
       }
