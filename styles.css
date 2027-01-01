@@ -1202,22 +1202,32 @@ body {
 
 @media (max-width: 520px) and (min-height: 561px) {
   .workspace:not(.sheet-expanded) .empty-template-state {
-    --mobile-book-size: clamp(87px, 29vw, 139px);
-    position: relative;
-  }
-
-  .workspace:not(.sheet-expanded) .empty-copy :is(h2, p) {
-    padding-inline-end: calc(var(--mobile-book-size) - 3px);
+    grid-template-columns: minmax(0, 1fr) clamp(94px, 35vw, 174px);
+    column-gap: 8px;
+    padding-inline: clamp(14px, 4.5vw, 20px);
   }
 
   .workspace:not(.sheet-expanded) .book-art {
-    position: absolute;
-    inset-block-start: 14px;
-    inset-inline-end: 12px;
-    width: var(--mobile-book-size);
+    width: 112%;
+    max-width: none;
+    align-self: center;
     pointer-events: none;
   }
 
+  .workspace:not(.sheet-expanded) .template-choices .btn {
+    max-width: 100%;
+    padding-inline: clamp(8px, 2.8vw, 14px);
+  }
+}
+
+@media (max-width: 360px) and (min-height: 561px) {
+  .workspace:not(.sheet-expanded) .empty-template-state h2 {
+    font-size: 23px;
+  }
+
+  .workspace:not(.sheet-expanded) .template-choices .btn {
+    font-size: 12px;
+  }
 }
 
 @media (max-width: 900px) and (max-height: 560px) {
