@@ -426,6 +426,19 @@
   function bindWrapUpImages(refreshShelf) {
     const status = document.getElementById('wrapUpImageStatus');
     const grid = document.getElementById('savedWrapUpImages');
+    const dialog = document.getElementById('savedWrapUpDialog');
+    const heading = document.getElementById('savedWrapUpHeading');
+    const fullPreview = document.getElementById('savedWrapUpPreview');
+    const fullDownload = document.getElementById('savedWrapUpDownload');
+    let previewUrl = '';
+
+    dialog.addEventListener('close', () => {
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = '';
+      fullPreview.removeAttribute('src');
+      fullDownload.removeAttribute('href');
+    });
+
     let imageUrls = [];
     let images = [];
 
@@ -433,7 +446,7 @@
       const saved = images.filter((entry) => !month || imageMonth(entry) === month);
       imageUrls.forEach((url) => URL.revokeObjectURL(url));
       imageUrls = [];
-      status.textContent = saved.length ? 'Saved on this device.'
+      status.textContent = saved.length ? `${saved.length} saved ${saved.length === 1 ? 'wrap-up' : 'wrap-ups'}`
         : images.length ? 'No finished wrap-ups for this month.' : 'Download or share a wrap-up to save it here.';
       grid.replaceChildren(...saved.map((entry) => {
         const card = document.createElement('article');
@@ -442,7 +455,7 @@
         imageUrls.push(url);
         const preview = document.createElement('img');
         preview.src = url;
-        preview.alt = `Finished wrap-up: ${entry.title}`;
+        preview.alt = '';
         preview.loading = 'lazy';
         const title = document.createElement('h3');
         title.textContent = entry.title;
@@ -451,8 +464,23 @@
         const download = document.createElement('a');
         download.className = 'btn btn-secondary btn-sm library-download';
         download.href = url;
-        download.download = entry.filename || `monthly-reads-wrap-up-${entry.id}.png`;
-        download.textContent = entry.image.type === 'image/jpeg' ? 'Download JPG' : 'Download PNG';
+        const extension = entry.image.type === 'image/jpeg' ? 'jpg' : 'png';
+        download.download = entry.filename || `monthly-reads-wrap-up-${entry.id}.${extension}`;
+        download.textContent = extension === 'jpg' ? 'Download JPG' : 'Download PNG';
+        const openPreview = document.createElement('button');
+        openPreview.type = 'button';
+        openPreview.className = 'library-cover-button';
+        openPreview.setAttribute('aria-label', `Preview ${entry.title}`);
+        openPreview.append(preview, title);
+        openPreview.addEventListener('click', () => {
+          previewUrl = URL.createObjectURL(entry.image);
+          heading.textContent = entry.title;
+          fullPreview.src = previewUrl;
+          fullDownload.href = previewUrl;
+          fullDownload.download = download.download;
+          fullDownload.textContent = download.textContent;
+          dialog.showModal();
+        });
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'btn btn-ghost btn-sm';
@@ -470,7 +498,7 @@
         const actions = document.createElement('div');
         actions.className = 'library-card-actions';
         actions.append(download, remove);
-        card.append(preview, title, date, actions);
+        card.append(openPreview, date, actions);
         return card;
       }));
     }
@@ -497,11 +525,11 @@
     return normalizeShelfStatus(read.readingStatus) === 'read';
   }
 
-  function renderSeries(reads) {
+  function renderSeries(reads, browseSeries) {
     const list = document.getElementById('seriesList');
     const groups = new Map();
     for (const read of reads) {
-      if (!read.series || !isFinished(read)) continue;
+      if (!read.series) continue;
       const key = read.series.toLocaleLowerCase();
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(read);
@@ -516,25 +544,32 @@
       return;
     }
 
-    for (const books of groups.values()) {
+    for (const books of [...groups.values()].sort((a, b) => a[0].series.localeCompare(b[0].series))) {
       const card = document.createElement('article');
       const title = document.createElement('strong');
       title.textContent = books[0].series;
-      const completed = new Set(books.map((book) => book.seriesNumber).filter(Boolean));
+      const finished = books.filter(isFinished);
+      const completed = new Set(finished.map((book) => book.seriesNumber).filter(Boolean));
       const total = Math.max(...books.map((book) => Math.max(book.seriesTotal || 0, book.seriesNumber || 0)));
       const hasTotal = books.some((book) => book.seriesTotal);
       let next = 1;
       while (completed.has(next)) next++;
       const progress = document.createElement('p');
       if (!completed.size && !hasTotal) {
-        progress.textContent = `${books.length} saved · Add book numbers to see what’s next.`;
+        progress.textContent = `${finished.length} of ${books.length} saved books finished`;
       } else if (hasTotal && next > total) {
         progress.textContent = `Series complete · ${total} of ${total} finished`;
       } else {
         progress.textContent = hasTotal ? `${completed.size} of ${total} finished` : `${completed.size} numbered reads`;
         progress.textContent += ` · Next unread: Book ${next}`;
       }
-      card.append(title, progress);
+      const browse = document.createElement('button');
+      browse.type = 'button';
+      browse.className = 'btn btn-secondary btn-sm';
+      browse.textContent = `View ${books.length} ${books.length === 1 ? 'book' : 'books'}`;
+      browse.setAttribute('aria-label', `View books in ${books[0].series}`);
+      browse.addEventListener('click', () => browseSeries(books[0].series));
+      card.append(title, progress, browse);
       list.append(card);
     }
   }
@@ -542,6 +577,7 @@
   function bindLibrary({ addToWrapUp, onTemplatesChanged }) {
     const { loadImages, renderImages } = bindWrapUpImages(() => refreshShelf());
     const monthPicker = document.getElementById('shelfMonth');
+    const wrapUpMonth = document.getElementById('wrapUpMonth');
     const readStatus = document.getElementById('shelfStatus');
     const starsFilter = document.getElementById('shelfStars');
     const spiceFilter = document.getElementById('shelfSpice');
@@ -552,7 +588,8 @@
     window.WrapUp.bindReports({
       getData: async () => {
         const [savedReads, images] = await Promise.all([transact('readonly', (store) => store.getAll()), loadImages()]);
-        return { reads: savedReads.filter(isFinished), images, month: monthPicker.value };
+        const month = document.getElementById('libraryWrapups').hidden ? monthPicker.value : wrapUpMonth.value;
+        return { reads: savedReads.filter(isFinished), images, month };
       },
       readMonth,
       imageMonth,
@@ -789,7 +826,27 @@
     const tools = document.getElementById('libraryTools');
     const filters = document.getElementById('libraryFilters');
     const libraryNav = [...document.querySelectorAll('[data-library-view]:not([hidden])')];
-    const monthFilter = document.getElementById('libraryMonthFilter');
+    const libraryScreen = document.getElementById('tab-library');
+    const sorts = document.getElementById('librarySort');
+    const shelves = [...libraryScreen.querySelectorAll('[data-shelf-status]')];
+    const layouts = [...libraryScreen.querySelectorAll('[data-library-layout]')];
+    const resetFilters = document.getElementById('resetLibraryFilters');
+    const seriesFilter = document.getElementById('clearSeriesFilter');
+    const bookControls = [search, readStatus, monthPicker, starsFilter, spiceFilter];
+    let selectedSeries = '';
+
+    function clearBookFilters() {
+      for (const control of bookControls) control.value = '';
+      selectedSeries = '';
+    }
+
+    function browseSeries(series) {
+      clearBookFilters();
+      selectedSeries = series;
+      showLibraryView('books');
+      render();
+      seriesFilter.focus();
+    }
     const missingList = document.getElementById('missingCoverList');
     const missingStatus = document.getElementById('missingCoverStatus');
     const brokenCovers = new Map();
@@ -859,7 +916,7 @@
         button.setAttribute('aria-pressed', String(active));
         document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
       }
-      monthFilter.hidden = view === 'series' || view === 'missing';
+      libraryScreen.scrollTop = 0;
       if (view === 'missing') renderMissingCovers();
       filters.open = false;
     }
@@ -869,7 +926,6 @@
     }
     document.addEventListener('click', (event) => {
       if (tools.open && (!tools.contains(event.target) || event.target.closest('.library-tools-menu button'))) tools.open = false;
-      if (filters.open && !filters.contains(event.target)) filters.open = false;
     });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
@@ -1395,46 +1451,55 @@
     }
 
     function render() {
-      const query = search.value.trim().toLowerCase();
+      const query = normalizeBookText(search.value);
       const month = monthPicker.value;
+      const filter = readStatus.value;
       const visible = reads.filter((read) => {
         const statusKey = normalizeShelfStatus(read.readingStatus);
         const hasReread = read.rereadDates?.some((date) => !month || date.startsWith(month + '-'));
-        const filter = readStatus.value;
-        if (filter === 'reread') {
-          if (!hasReread) return false;
-        } else if (filter === 'finished') {
-          if (!isFinished(read) && !hasReread) return false;
-          if (month && readMonth(read) !== month && !hasReread) return false;
-        } else if (filter === 'currently_reading') {
-          if (statusKey !== 'currently_reading') return false;
-        } else if (filter === 'to_read') {
-          if (statusKey !== 'to_read') return false;
-        } else if (filter === 'up_next') {
-          if (statusKey !== 'to_read' || !read.upNextRank) return false;
-        } else if (filter === 'owned') {
-          if (!read.owned) return false;
-        } else if (filter === 'dnf') {
-          if (statusKey !== 'dnf') return false;
-          if (month && readMonth(read) !== month) return false;
-        } else if (month && readMonth(read) !== month && !hasReread) {
-          return false;
-        }
+        if (month && readMonth(read) !== month && !hasReread) return false;
+        if (filter === 'reread' && !hasReread) return false;
+        if (filter === 'finished' && !isFinished(read) && !hasReread) return false;
+        if (filter === 'up_next' && (statusKey !== 'to_read' || !read.upNextRank)) return false;
+        if (filter === 'owned' && !read.owned) return false;
+        if (['currently_reading', 'to_read', 'dnf'].includes(filter) && statusKey !== filter) return false;
+        if (selectedSeries && normalizeBookText(read.series) !== normalizeBookText(selectedSeries)) return false;
+        const isbn = String(window.WrapUp.isbnForRead(read) || read.edition?.isbn || '').replace(/[-\s]/g, '').toUpperCase();
         return (starsFilter.value === '' || Number(read.rating || 0) === Number(starsFilter.value))
           && (spiceFilter.value === '' || Number(read.spice || 0) === Number(spiceFilter.value))
-          && [read.title, read.author, read.series, read.review, ...(read.genres || []), ...(read.moods || []), ...(read.tags || [])]
-            .some((field) => field?.toLowerCase().includes(query));
+          && (!query || [read.title, read.author, read.series, read.review, ...(read.genres || []), ...(read.moods || []), ...(read.tags || [])]
+            .some((field) => normalizeBookText(field).includes(query))
+            || (/^[\dXx -]+$/.test(query) && isbn?.includes(query.replace(/[- ]/g, '').toUpperCase())));
       });
-      if (readStatus.value === 'up_next') {
-        visible.sort((a, b) => (a.upNextRank || 999) - (b.upNextRank || 999));
-      }
-      const filterCount = Number(readStatus.value !== 'finished') + Number(starsFilter.value !== '') + Number(spiceFilter.value !== '');
+
+      const byTitle = (a, b) => a.title.localeCompare(b.title);
+      const finishDate = (book) => isFinished(book)
+        ? book.finishedOn || (book.dateUnknown ? '' : window.WrapUp.localDay(book.savedAt))
+        : '';
+      const comparisons = {
+        recent: filter === 'up_next' ? (a, b) => a.upNextRank - b.upNextRank : null,
+        finished: (a, b) => finishDate(b).localeCompare(finishDate(a)),
+        title: byTitle,
+        author: (a, b) => Number(!a.author) - Number(!b.author)
+          || (a.author || '').localeCompare(b.author || ''),
+        rating: (a, b) => (b.rating || 0) - (a.rating || 0),
+        spice: (a, b) => (b.spice || 0) - (a.spice || 0),
+      };
+      const compare = comparisons[sorts.value];
+      if (compare) visible.sort((a, b) => compare(a, b) || byTitle(a, b));
+      sorts.options[0].textContent = filter === 'up_next' ? 'Up Next Order' : 'Newest Added';
+
+      for (const button of shelves) button.setAttribute('aria-pressed', String(button.dataset.shelfStatus === filter));
+      const filterCount = [readStatus, monthPicker, starsFilter, spiceFilter].filter((control) => control.value).length;
       filters.querySelector('summary').textContent = filterCount ? `Filters (${filterCount})` : 'Filters';
+      resetFilters.hidden = !filterCount && !query && !selectedSeries;
+      seriesFilter.hidden = !selectedSeries;
+      seriesFilter.textContent = selectedSeries ? `${selectedSeries} ×` : '';
       resultsStatus.textContent = !reads.length
-        ? 'Add your first book, import a reading list, or download a wrap-up to start your library.'
+        ? 'Add a book or import a reading list to start your library.'
         : visible.length
-          ? `${visible.length} ${visible.length === 1 ? 'read' : 'reads'} · Saved on this device`
-          : 'No matching reads.';
+          ? `${visible.length} ${visible.length === 1 ? 'book' : 'books'}${visible.length !== reads.length ? ` of ${reads.length}` : ''}`
+          : 'No matching books.';
       grid.replaceChildren(...visible.map((read) => {
         const card = document.createElement('article');
         card.className = 'library-card';
@@ -1458,30 +1523,33 @@
           cover.setAttribute('aria-hidden', 'true');
           cover.textContent = read.title.trim().charAt(0).toUpperCase();
         }
+        const info = document.createElement('div');
+        info.className = 'library-card-info';
         const title = document.createElement('h3');
         title.textContent = read.title;
         if (read.author) {
           const author = document.createElement('p');
           author.textContent = read.author;
-          card.append(author);
+          info.append(author);
         }
         if (read.reread) {
           const favorite = document.createElement('p');
           favorite.textContent = 'Would reread';
-          card.append(favorite);
+          info.append(favorite);
         }
 
         const details = document.createElement('button');
         details.type = 'button';
         details.className = 'library-cover-button';
         details.append(cover, title);
-        card.prepend(details);
         details.setAttribute('aria-label', `Book details for ${read.title}`);
         details.addEventListener('click', () => openReadDetails(read));
 
         const statusKey = normalizeShelfStatus(read.readingStatus);
         const badges = [];
-        if (statusKey === 'to_read') {
+        if (statusKey === 'read') {
+          badges.push('Read');
+        } else if (statusKey === 'to_read') {
           badges.push(read.upNextRank ? `Up Next #${read.upNextRank}` : 'Want to Read');
         } else if (statusKey === 'currently_reading') {
           badges.push('Currently Reading');
@@ -1499,35 +1567,35 @@
         if (badges.length) {
           const ratings = document.createElement('p');
           ratings.textContent = badges.join(' · ');
-          card.append(ratings);
+          info.append(ratings);
         }
         if (read.tags?.length) {
           const tagLine = document.createElement('p');
           tagLine.textContent = read.tags.slice(0, 4).map((t) => `#${t}`).join(' ');
-          card.append(tagLine);
+          info.append(tagLine);
         }
         if (read.progressLogs?.length) {
           const latest = read.progressLogs[0];
           const progLine = document.createElement('p');
           progLine.textContent = `Progress: ${formatProgressPoint(latest, read.edition)}`;
-          card.append(progLine);
+          info.append(progLine);
         }
         const edSummary = formatEditionSummary(read);
         if (edSummary) {
           const edLine = document.createElement('p');
           edLine.textContent = edSummary;
-          card.append(edLine);
+          info.append(edLine);
         }
         const matchedCw = getMatchedAvoidWarnings(read);
         if (matchedCw.length) {
           const cwAlert = document.createElement('p');
           cwAlert.className = 'cw-card-alert';
           cwAlert.textContent = `⚠ CW: ${matchedCw.map((w) => `${w.label} (${w.severity})`).join(', ')}`;
-          card.append(cwAlert);
+          info.append(cwAlert);
         } else if (read.contentWarnings?.length) {
           const cwLine = document.createElement('p');
           cwLine.textContent = `${read.contentWarnings.length} content ${read.contentWarnings.length === 1 ? 'warning' : 'warnings'}`;
-          card.append(cwLine);
+          info.append(cwLine);
         }
 
         const use = document.createElement('button');
@@ -1559,7 +1627,7 @@
         actions.className = 'library-card-actions';
         actions.append(use);
         actions.append(remove);
-        card.append(actions);
+        card.append(details, info, actions);
         return card;
       }));
     }
@@ -1568,21 +1636,18 @@
       try {
         const [savedReads, images] = await Promise.all([transact('readonly', (store) => store.getAll()), loadImages()]);
         reads = savedReads.sort((a, b) => b.savedAt - a.savedAt || a.title.localeCompare(b.title));
-        const selected = monthPicker.value;
-        const months = [...new Set([
-          ...reads.flatMap((read) => [readMonth(read), ...(read.rereadDates || []).map((date) => date.slice(0, 7))]),
-          ...images.map(imageMonth),
-        ].filter(Boolean))].sort().reverse();
+        const bookMonths = reads.flatMap((read) =>
+          [readMonth(read), ...(read.rereadDates || []).map((date) => date.slice(0, 7))]);
         const stars = starsFilter.value;
         const ratings = [...new Set([...commonRatings, ...reads.map((read) => read.rating).filter(Boolean)])].sort((a, b) => a - b);
         starsFilter.replaceChildren(new Option('Any', ''), new Option('Unrated', '0'), ...ratings.map((rating) => new Option(String(rating), String(rating))));
         starsFilter.value = stars === '' || stars === '0' || ratings.includes(Number(stars)) ? stars : '';
-        monthPicker.replaceChildren(new Option('All months', ''), ...months.map((month) => new Option(window.WrapUp.monthLabel(month), month)));
-        if (months.includes(selected)) monthPicker.value = selected;
+        updateMonths(monthPicker, bookMonths);
+        updateMonths(wrapUpMonth, images.map(imageMonth));
         render();
         renderGoalsBanner();
-        renderImages(monthPicker.value);
-        renderSeries(reads);
+        renderImages(wrapUpMonth.value);
+        renderSeries(reads, browseSeries);
         renderMissingCovers();
       } catch {
         status.textContent = 'Could not open your library. Check that browser storage is available.';
@@ -1595,12 +1660,54 @@
       filters.open = false;
       refreshShelf();
     });
-    monthPicker.addEventListener('change', () => {
-      render();
-      renderImages(monthPicker.value);
-    });
+    function updateMonths(picker, values) {
+      const selected = picker.value;
+      const months = [...new Set(values.filter(Boolean))].sort().reverse();
+      picker.replaceChildren(new Option('All months', ''),
+        ...months.map((month) => new Option(window.WrapUp.monthLabel(month), month)));
+      if (months.includes(selected)) picker.value = selected;
+    }
+
+    wrapUpMonth.addEventListener('change', () => renderImages(wrapUpMonth.value));
     search.addEventListener('input', render);
-    for (const control of [readStatus, starsFilter, spiceFilter]) control.addEventListener('change', render);
+    readStatus.addEventListener('change', applyShelfFilter);
+    for (const control of [starsFilter, spiceFilter, monthPicker, sorts]) control.addEventListener('change', render);
+    function applyShelfFilter() {
+      if (['currently_reading', 'to_read', 'up_next'].includes(readStatus.value)) monthPicker.value = '';
+      render();
+    }
+
+    for (const button of shelves) {
+      button.addEventListener('click', () => {
+        readStatus.value = button.dataset.shelfStatus;
+        applyShelfFilter();
+      });
+    }
+    resetFilters.addEventListener('click', () => {
+      clearBookFilters();
+      render();
+      search.focus();
+    });
+    seriesFilter.addEventListener('click', () => {
+      selectedSeries = '';
+      render();
+      search.focus();
+    });
+
+    function setLayout(value) {
+      grid.classList.toggle('library-book-list', value === 'list');
+      for (const button of layouts) button.setAttribute('aria-pressed', String(button.dataset.libraryLayout === value));
+    }
+
+    const layoutKey = 'monthly-reads-library-layout';
+    try { setLayout(localStorage.getItem(layoutKey) === 'list' ? 'list' : 'grid'); } catch { setLayout('grid'); }
+    for (const button of layouts) {
+      button.addEventListener('click', () => {
+        const layout = button.dataset.libraryLayout;
+        setLayout(layout);
+        try { localStorage.setItem(layoutKey, layout); } catch { /* Layout still applies for this session. */ }
+      });
+    }
     document.getElementById('addBookBtn').addEventListener('click', () => openReadDetails(null, 'read'));
     document.getElementById('addDnfBtn').addEventListener('click', () => openReadDetails(null, 'dnf'));
     const duplicateBox = document.getElementById('bookDuplicate');
@@ -1996,12 +2103,9 @@
         });
         if (savedRecord) window.WrapUp.account?.syncRead(savedRecord);
         detailsDialog.close();
-        readStatus.value = fields.readingStatus === 'read' ? 'finished' : fields.readingStatus;
-        if (monthPicker.value !== fields.finishedOn.slice(0, 7)) monthPicker.value = '';
         if (!readId) {
-          search.value = '';
-          starsFilter.value = '';
-          spiceFilter.value = '';
+          clearBookFilters();
+          showLibraryView('books');
           status.textContent = `Added “${title}” to your library.` + (savedRecord?.image ? '' : ' Tap Find Cover on its card to add cover art.');
         }
         await refreshShelf();
@@ -2132,12 +2236,8 @@
             }
           };
         });
-        search.value = '';
-        monthPicker.value = '';
-        readStatus.value = '';
+        clearBookFilters();
         showLibraryView('books');
-        starsFilter.value = '';
-        spiceFilter.value = '';
         await refreshShelf();
         const summary = history.provider + ': ' + imported.length + (imported.length === 1 ? ' read imported' : ' reads imported')
           + ' · ' + duplicates + (duplicates === 1 ? ' duplicate' : ' duplicates')

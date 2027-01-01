@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="2875be8476db4697" />
+  <meta name="monthly-reads-version" content="0937f6f6f8be8cfd" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=7ec96f488579f0a6" />
+  <link rel="stylesheet" href="styles.css?v=d2fda1206b37f314" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -316,22 +316,26 @@
     <section id="tab-library" class="tab-panel library-screen" aria-labelledby="libraryHeading">
       <div class="library-content">
         <header class="library-header">
-          <h2 id="libraryHeading" tabindex="-1">Monthly Shelf</h2>
+          <h2 id="libraryHeading" tabindex="-1">My Library</h2>
           <div class="library-header-actions">
-            <button type="button" id="libraryAccountBtn" class="btn btn-secondary account-btn" aria-haspopup="dialog">Sign In</button>
+            <button type="button" class="btn btn-primary" id="addBookBtn">+ Add Book</button>
             <details class="library-tools" id="libraryTools">
-            <summary class="btn btn-secondary">Library Tools</summary>
-            <div class="library-tools-menu">
-              <button type="button" class="btn btn-ghost" id="openJournalBtn">Print Journal</button>
-              <button type="button" class="btn btn-ghost" id="openYearBtn">Year in Reading</button>
-              <button type="button" class="btn btn-ghost" id="importReadingHistoryBtn">Import Goodreads / StoryGraph</button>
-              <button type="button" class="btn btn-ghost" id="exportLibraryBtn">Export Reads</button>
-              <button type="button" class="btn btn-ghost" id="backupAppBtn">Back Up App</button>
-              <button type="button" class="btn btn-ghost" id="importLibraryBtn">Import Backup</button>
-              <input type="file" id="importLibraryInput" accept=".json,application/json" hidden />
-              <input type="file" id="readingHistoryInput" accept=".csv,text/csv" hidden />
-            </div>
-          </details>
+              <summary class="btn btn-secondary">Tools</summary>
+              <div class="library-tools-menu">
+                <button type="button" class="btn btn-ghost account-btn" id="libraryAccountBtn" aria-haspopup="dialog">Sign In</button>
+                <button type="button" class="btn btn-ghost" id="addDnfBtn">Log Did Not Finish</button>
+                <button type="button" class="btn btn-ghost" id="openJournalBtn">Print Journal</button>
+                <button type="button" class="btn btn-ghost" id="openYearBtn">Year in Reading</button>
+                <div class="library-tool-group">
+                  <button type="button" class="btn btn-ghost" id="importReadingHistoryBtn">Import Goodreads / StoryGraph</button>
+                  <button type="button" class="btn btn-ghost" id="exportLibraryBtn">Export Reads</button>
+                  <button type="button" class="btn btn-ghost" id="backupAppBtn">Back Up App</button>
+                  <button type="button" class="btn btn-ghost" id="importLibraryBtn">Restore Backup</button>
+                </div>
+                <input type="file" id="importLibraryInput" accept=".json,application/json" hidden />
+                <input type="file" id="readingHistoryInput" accept=".csv,text/csv" hidden />
+              </div>
+            </details>
           </div>
         </header>
 
@@ -341,49 +345,60 @@
             <button type="button" class="tab-btn" data-library-view="wrapups" aria-controls="libraryWrapups" aria-pressed="false">Wrap-Ups</button>
             <button type="button" class="tab-btn" data-library-view="series" aria-controls="librarySeries" aria-pressed="false">Series</button>
             <button type="button" class="tab-btn" data-library-view="missing" aria-controls="libraryMissingCovers" aria-pressed="false">Missing Covers</button>
+            <button type="button" class="tab-btn" data-library-view="goals" aria-controls="libraryGoals" aria-pressed="false">Goals</button>
             <button type="button" class="tab-btn" data-library-view="community" aria-controls="libraryCommunity" aria-pressed="false" hidden>Community</button>
           </nav>
-          <label class="library-search library-month" id="libraryMonthFilter">
-            <span class="visually-hidden">Shelf month</span>
-            <select id="shelfMonth"><option value="">All months</option></select>
-          </label>
         </div>
         <p class="muted-hint library-message" id="libraryStatus" role="status"></p>
 
         <section class="library-view" id="libraryBooks" aria-label="Books">
-          <div id="goalsBanner" class="goals-banner">
-            <div class="goals-banner-head">
-              <strong id="goalsBannerTitle">Reading Goals</strong>
-              <div class="goals-banner-actions">
-                <button type="button" id="logStreakTodayBtn" class="btn btn-secondary btn-sm" hidden>Log Today</button>
-                <button type="button" id="openGoalsBtn" class="btn btn-secondary btn-sm">Set Goals</button>
+          <div class="library-book-controls">
+            <label class="library-search">
+              <span class="visually-hidden">Search by title, author, series, or ISBN</span>
+              <input type="search" id="librarySearch" placeholder="Title, author, series, or ISBN" />
+            </label>
+            <div class="library-shelves" aria-label="Quick shelves" role="group">
+              <button type="button" class="pill" data-shelf-status="" aria-pressed="true">All Books</button>
+              <button type="button" class="pill" data-shelf-status="currently_reading" aria-pressed="false">Reading</button>
+              <button type="button" class="pill" data-shelf-status="to_read" aria-pressed="false">Want to Read</button>
+              <button type="button" class="pill" data-shelf-status="finished" aria-pressed="false">Read</button>
+            </div>
+            <div class="library-book-toolbar">
+              <label class="library-search library-sort">
+                <span>Sort</span>
+                <select id="librarySort">
+                  <option value="recent">Newest Added</option>
+                  <option value="finished">Last Finished</option>
+                  <option value="title">Title A–Z</option>
+                  <option value="author">Author A–Z</option>
+                  <option value="rating">Highest Rated</option>
+                  <option value="spice">Most Spice</option>
+                </select>
+              </label>
+              <div class="library-layout-toggle" role="group" aria-label="Book layout">
+                <button type="button" data-library-layout="grid" aria-pressed="true">Grid</button>
+                <button type="button" data-library-layout="list" aria-pressed="false">List</button>
               </div>
             </div>
-            <div id="goalsProgressGrid" class="goals-progress-grid" hidden></div>
-            <p id="goalsBannerHint" class="muted-hint">Set yearly targets for books, pages, or listening hours — or opt into a daily reading streak.</p>
-          </div>
-          <div class="library-book-toolbar">
-            <label class="library-search">
-              <span class="visually-hidden">Find by title, author, or series</span>
-              <input type="search" id="librarySearch" placeholder="Search books, authors, or series" />
-            </label>
-            <button type="button" class="btn btn-primary btn-sm" id="addBookBtn">+ Add Book</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="addDnfBtn">Log DNF</button>
             <details class="library-filters" id="libraryFilters">
               <summary class="btn btn-secondary btn-sm">Filters</summary>
               <div class="shelf-filters">
                 <label class="library-search">
                   <span>Reading status</span>
                   <select id="shelfStatus">
-                    <option value="finished">Read</option>
+                    <option value="">All books</option>
                     <option value="currently_reading">Currently Reading</option>
                     <option value="to_read">Want to Read</option>
+                    <option value="finished">Read</option>
                     <option value="up_next">Up Next</option>
                     <option value="owned">Owned</option>
                     <option value="reread">Reread</option>
                     <option value="dnf">Did Not Finish</option>
-                    <option value="">All books</option>
                   </select>
+                </label>
+                <label class="library-search">
+                  <span>Finished month</span>
+                  <select id="shelfMonth"><option value="">All months</option></select>
                 </label>
                 <label class="library-search">
                   <span>Stars</span>
@@ -396,13 +411,37 @@
               </div>
             </details>
           </div>
-          <p class="muted-hint library-result-count" id="libraryResultsStatus" role="status"></p>
+          <div class="library-results-bar">
+            <p class="muted-hint library-result-count" id="libraryResultsStatus" role="status"></p>
+            <button type="button" class="pill" id="clearSeriesFilter" aria-label="Clear series filter" hidden></button>
+            <button type="button" class="btn btn-ghost btn-sm" id="resetLibraryFilters" hidden>Clear Filters</button>
+          </div>
           <div id="libraryGrid" class="library-grid"></div>
         </section>
 
         <section class="library-view" id="libraryWrapups" aria-label="Finished wrap-ups" hidden>
-          <p class="muted-hint library-result-count" id="wrapUpImageStatus" role="status"></p>
+          <div class="library-results-bar">
+            <p class="muted-hint library-result-count" id="wrapUpImageStatus" role="status"></p>
+            <label class="library-search">
+              <span class="visually-hidden">Wrap-up month</span>
+              <select id="wrapUpMonth"><option value="">All months</option></select>
+            </label>
+          </div>
           <div id="savedWrapUpImages" class="library-grid"></div>
+        </section>
+
+        <section class="library-view" id="libraryGoals" aria-label="Reading goals" hidden>
+          <div id="goalsBanner" class="goals-banner">
+            <div class="goals-banner-head">
+              <strong id="goalsBannerTitle">Reading Goals</strong>
+              <div class="goals-banner-actions">
+                <button type="button" id="logStreakTodayBtn" class="btn btn-secondary btn-sm" hidden>Log Today</button>
+                <button type="button" id="openGoalsBtn" class="btn btn-secondary btn-sm">Set Goals</button>
+              </div>
+            </div>
+            <div id="goalsProgressGrid" class="goals-progress-grid" hidden></div>
+            <p id="goalsBannerHint" class="muted-hint">Set yearly targets for books, pages, or listening hours, or track a daily reading streak.</p>
+          </div>
         </section>
 
         <section class="library-view" id="librarySeries" aria-label="Series tracker" hidden>
@@ -427,6 +466,15 @@
       </div>
     </section>
   </main>
+
+  <dialog id="savedWrapUpDialog" class="app-dialog saved-wrap-up-dialog" aria-labelledby="savedWrapUpHeading">
+    <h2 id="savedWrapUpHeading" class="library-heading">Saved Wrap-Up</h2>
+    <img id="savedWrapUpPreview" class="share-preview" alt="Finished wrap-up" />
+    <div class="library-actions">
+      <a id="savedWrapUpDownload" class="btn btn-primary library-download">Download</a>
+      <form method="dialog"><button class="btn btn-secondary" autofocus>Close</button></form>
+    </div>
+  </dialog>
 
   <dialog id="appleInstallDialog" class="app-dialog" aria-labelledby="appleInstallHeading">
     <h2 id="appleInstallHeading" class="library-heading">Install Monthly Reads</h2>
@@ -996,7 +1044,7 @@
   <script defer src="js/account.js?v=e076012a0ed8e8d8"></script>
   <script defer src="js/shared-groups.js?v=b8288a69425749d8"></script>
   <script defer src="js/community.js?v=98fbf2b61ca4c87d"></script>
-  <script defer src="js/library.js?v=82acbc89b611cecd"></script>
+  <script defer src="js/library.js?v=c74c9251430bb9aa"></script>
   <script defer src="js/projects.js?v=19974c396aec2343"></script>
   <script defer src="js/app.js?v=a018d6a4c1788810"></script>
 </body>
