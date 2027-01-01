@@ -653,12 +653,15 @@ body {
 }
 
 /* Center Stage */
+.stage, .library-screen {
+  background: radial-gradient(ellipse at 62% 35%, #591529, var(--bg) 75%);
+}
+
 .stage {
   display: flex;
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  background: radial-gradient(ellipse at 62% 35%, #591529, var(--bg) 75%);
   padding: 12px 20px;
 }
 
@@ -1414,7 +1417,7 @@ body:has(.install-banner:not([hidden])) .app-update {
     border-radius: 20px;
   }
 
-  .stage {
+  .stage, .library-screen {
     background: radial-gradient(ellipse at 70% 42%, #421326, var(--bg) 74%);
   }
 }
@@ -2294,9 +2297,6 @@ body:has(.install-banner:not([hidden])) .app-update {
   height: 100%;
   padding: 0;
   overflow-y: auto;
-  background:
-    radial-gradient(ellipse 780px 390px at 54% -110px, var(--panel-2), transparent),
-    var(--bg);
   scrollbar-gutter: stable;
   scroll-padding-block-start: 66px;
 }
@@ -2386,7 +2386,7 @@ body:has(.install-banner:not([hidden])) .app-update {
   top: 0;
   z-index: 4;
   margin: 0 0 clamp(13px, 2vw, 24px);
-  background: var(--bg);
+  background: var(--panel);
   border-block: 1px solid var(--border-strong);
 }
 
@@ -2450,7 +2450,7 @@ body:has(.install-banner:not([hidden])) .app-update {
 .library-book-controls input[type="search"],
 .library-screen .library-search select {
   min-height: 42px;
-  background: var(--bg);
+  background: var(--panel-2);
   border-color: var(--border-strong);
 }
 
