@@ -446,6 +446,7 @@
       const saved = images.filter((entry) => !month || imageMonth(entry) === month);
       imageUrls.forEach((url) => URL.revokeObjectURL(url));
       imageUrls = [];
+      status.classList.toggle('library-empty-note', !saved.length);
       status.textContent = saved.length ? `${saved.length} saved ${saved.length === 1 ? 'wrap-up' : 'wrap-ups'}`
         : images.length ? 'No finished wrap-ups for this month.' : 'Download or share a wrap-up to save it here.';
       grid.replaceChildren(...saved.map((entry) => {
@@ -460,6 +461,7 @@
         const title = document.createElement('h3');
         title.textContent = entry.title;
         const date = document.createElement('p');
+        date.className = 'library-card-byline';
         date.textContent = new Date(entry.savedAt).toLocaleDateString();
         const download = document.createElement('a');
         download.className = 'btn btn-secondary btn-sm library-download';
@@ -1495,6 +1497,7 @@
       resetFilters.hidden = !filterCount && !query && !selectedSeries;
       seriesFilter.hidden = !selectedSeries;
       seriesFilter.textContent = selectedSeries ? `${selectedSeries} ×` : '';
+      resultsStatus.classList.toggle('library-empty-note', !visible.length);
       resultsStatus.textContent = !reads.length
         ? 'Add a book or import a reading list to start your library.'
         : visible.length
@@ -1529,15 +1532,10 @@
         title.textContent = read.title;
         if (read.author) {
           const author = document.createElement('p');
+          author.className = 'library-card-byline';
           author.textContent = read.author;
           info.append(author);
         }
-        if (read.reread) {
-          const favorite = document.createElement('p');
-          favorite.textContent = 'Would reread';
-          info.append(favorite);
-        }
-
         const details = document.createElement('button');
         details.type = 'button';
         details.className = 'library-cover-button';
@@ -1546,19 +1544,23 @@
         details.addEventListener('click', () => openReadDetails(read));
 
         const statusKey = normalizeShelfStatus(read.readingStatus);
-        const badges = [];
-        if (statusKey === 'read') {
-          badges.push('Read');
-        } else if (statusKey === 'to_read') {
-          badges.push(read.upNextRank ? `Up Next #${read.upNextRank}` : 'Want to Read');
+        const shelf = document.createElement('p');
+        shelf.className = 'library-card-shelf';
+        if (statusKey === 'to_read') {
+          shelf.textContent = read.upNextRank ? `Up Next #${read.upNextRank}` : 'Want to Read';
         } else if (statusKey === 'currently_reading') {
-          badges.push('Currently Reading');
+          shelf.textContent = 'Currently Reading';
         } else if (statusKey === 'dnf') {
-          const stopTxt = read.dnfStopValue
+          const stop = read.dnfStopValue
             ? (read.dnfStopUnit === 'page' ? ` at p. ${read.dnfStopValue}` : ` at ${read.dnfStopValue}%`)
             : '';
-          badges.push(`DNF${stopTxt}`);
+          shelf.textContent = `DNF${stop}`;
+        } else {
+          shelf.textContent = 'Read';
         }
+        info.append(shelf);
+
+        const badges = [];
         if (read.owned) badges.push('Owned');
         const rereads = read.rereadDates?.filter((date) => !month || date.startsWith(month + '-')).length || 0;
         if (rereads) badges.push(`${rereads} ${rereads === 1 ? 'reread' : 'rereads'}`);
@@ -1569,6 +1571,12 @@
           ratings.textContent = badges.join(' · ');
           info.append(ratings);
         }
+        if (read.reread) {
+          const favorite = document.createElement('p');
+          favorite.textContent = 'Would reread';
+          info.append(favorite);
+        }
+
         if (read.tags?.length) {
           const tagLine = document.createElement('p');
           tagLine.textContent = read.tags.slice(0, 4).map((t) => `#${t}`).join(' ');
