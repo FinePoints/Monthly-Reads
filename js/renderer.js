@@ -95,85 +95,43 @@
     ctx.restore();
   }
 
-  function createReadingListTemplate() {
-    const background = document.createElement('canvas');
-    const width = background.width = 1080;
-    const height = background.height = 1920;
-    const ctx = background.getContext('2d');
-    const glow = ctx.createRadialGradient(540, 260, 30, 540, 650, 1260);
-    glow.addColorStop(0, '#941c39');
-    glow.addColorStop(0.5, '#420e21');
-    glow.addColorStop(1, '#18090e');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.strokeStyle = '#e3a393';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(42, 42, width - 84, height - 84);
-    ctx.strokeStyle = '#9d5462';
-    ctx.strokeRect(55, 55, width - 110, height - 110);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffdacb';
-    ctx.font = 'bold 28px sans-serif';
-    ctx.fillText('M O N T H L Y   R E A D S', 540, 170);
-    const foil = ctx.createLinearGradient(0, 200, 0, 372);
-    foil.addColorStop(0, '#ffd4cb');
-    foil.addColorStop(0.55, '#ff889f');
-    foil.addColorStop(1, '#e74869');
-    ctx.fillStyle = foil;
-    ctx.font = 'italic 88px Georgia, serif';
-    ctx.fillText('My Filthy Little', 540, 275);
-    ctx.fillText('Reading List', 540, 365);
-
-    ctx.font = 'bold 44px sans-serif';
-    ctx.fillStyle = '#f4abb9';
-    ctx.fillText('X X X', 540, 1778);
-    ctx.save();
-    ctx.translate(587, 1755);
-    ctx.rotate(-0.25);
-    ctx.fillStyle = '#df2956';
-    ctx.beginPath();
-    ctx.moveTo(-45, 0);
-    ctx.bezierCurveTo(-26, -12, -15, -29, 0, -15);
-    ctx.bezierCurveTo(15, -29, 26, -12, 45, 0);
-    ctx.bezierCurveTo(19, 31, -19, 31, -45, 0);
-    ctx.fill();
-    ctx.strokeStyle = '#531127';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-38, 1);
-    ctx.quadraticCurveTo(0, 12, 38, 1);
-    ctx.stroke();
-    ctx.restore();
-
-    const slots = Array.from({ length: 9 }, (_, index) => {
-      const x = 126 + (index % 3) * 294;
-      const y = 408 + Math.floor(index / 3) * 414;
-      const w = 240;
-      const h = 360;
-      return { x: x / width, y: y / height, w: w / width, h: h / height };
-    });
+  function createReadingListTemplate(image) {
+    const width = 2160;
+    const height = 3840;
+    // Boundaries measured on the bundled After Dark artwork, in reading order.
+    const boxes = [
+      [282, 1027, 778, 1757], [831, 1027, 1328, 1757], [1380, 1027, 1876, 1756],
+      [282, 1801, 778, 2501], [831, 1801, 1328, 2501], [1380, 1801, 1875, 2501],
+      [282, 2544, 778, 3277], [831, 2544, 1328, 3277], [1380, 2544, 1875, 3277],
+    ];
+    const slots = boxes.map(([left, top, right, bottom]) => ({
+      x: left / width,
+      y: top / height,
+      w: (right - left) / width,
+      h: (bottom - top) / height,
+    }));
     return {
-      image: background.toDataURL('image/png'),
-      name: 'My Filthy Little Reading List',
+      image,
+      name: 'After Dark',
       width,
       height,
+      exportLongEdge: height,
       slots,
       drawBehind: false,
-      detectLabel: 'Built-in reading list · 9 cover slots',
+      detectLabel: 'After Dark · 9 cover slots',
     };
   }
 
-  function computeLayout(state) {
+  function computeLayout(state, { forExport = false } = {}) {
     const tpl = state.customTemplate;
     if (!tpl || !tpl.image) return null;
 
     const natW = tpl.width || 1080;
     const natH = tpl.height || 1920;
     const maxSide = Math.max(natW, natH);
+    const limit = forExport && tpl.exportLongEdge === 3840 ? 3840 : 1920;
     let scale = 1;
-    if (maxSide > 1920) scale = 1920 / maxSide;
+    if (maxSide > limit) scale = limit / maxSide;
     else if (maxSide < 1200) scale = 1200 / maxSide;
     const W = Math.round(natW * scale);
     const H = Math.round(natH * scale);
@@ -190,7 +148,7 @@
   }
 
   function renderWrapUp(canvas, state, imageCache, options = {}) {
-    const layout = computeLayout(state);
+    const layout = computeLayout(state, options);
     if (!layout) return null;
 
     const { W, H, slots } = layout;

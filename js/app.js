@@ -2,7 +2,6 @@
   window.WrapUp = window.WrapUp || {};
 
   const STORAGE_DRAFT_KEY = 'monthly_reads_draft_v2';
-  const STORAGE_TEMPLATES_KEY = 'monthly_reads_saved_templates_v2';
 
   const DEFAULT_STATE = {
     cols: 3,
@@ -81,24 +80,6 @@
     } catch {
       if (!draftSaveFailed) showToast('Could not save your draft. Check browser storage before closing.', 5000);
       draftSaveFailed = true;
-    }
-  }
-
-  function getSavedTemplates() {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_TEMPLATES_KEY) || '[]');
-    } catch {
-      return [];
-    }
-  }
-
-  function saveTemplatesList(list) {
-    try {
-      localStorage.setItem(STORAGE_TEMPLATES_KEY, JSON.stringify(list));
-      return true;
-    } catch {
-      showToast('Could not save template (browser storage full).');
-      return false;
     }
   }
 
@@ -468,7 +449,17 @@
     const button = document.getElementById('readingListBtn');
     button.disabled = true;
     try {
-      const template = window.WrapUp.createReadingListTemplate();
+      const response = await fetch(button.dataset.templateSrc);
+      if (!response.ok) throw new Error('Built-in artwork unavailable');
+      const artwork = await response.blob();
+      // Keep drafts and backups self-contained, even if the bundled artwork changes.
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(artwork);
+      });
+      const template = window.WrapUp.createReadingListTemplate(dataUrl);
       await ensureImageLoaded(template.image);
       if (state !== targetState) return;
       if (!imageCache.has(template.image)) {
@@ -479,12 +470,14 @@
       state.cols = 3;
       state.rows = 3;
       state.coverShape = 'book';
-      state.cornerRadius = 8;
+      state.cornerRadius = 0;
       selectedSlot = 0;
       swapSourceSlot = null;
       adjustSlotsMode = false;
       syncFormControls();
       render();
+    } catch {
+      if (state === targetState) showToast('Could not load the built-in template.');
     } finally {
       button.disabled = false;
     }
@@ -535,6 +528,7 @@
   function prepareFinishedImage(format, visibility = {}) {
     const canvas = document.createElement('canvas');
     window.WrapUp.renderWrapUp(canvas, { ...state, ...visibility }, imageCache, {
+      forExport: true,
       showPlaceholders: false,
       selectedIndex: -1,
       adjustMode: false,
@@ -597,15 +591,21 @@
     });
   }
 
-  function renderSavedTemplatesList() {
+  async function renderSavedTemplatesList() {
     const listEl = document.getElementById('savedTemplatesList');
-    const templates = getSavedTemplates();
+    let templates;
+    try {
+      templates = await window.WrapUp.savedTemplates.list();
+    } catch {
+      listEl.textContent = 'Could not open saved templates. Check that browser storage is available.';
+      return;
+    }
     if (!templates.length) {
       listEl.innerHTML = '<p class="muted-hint">No saved templates yet.</p>';
       return;
     }
     listEl.innerHTML = '';
-    templates.forEach((tpl, idx) => {
+    templates.forEach((tpl) => {
       const row = document.createElement('div');
       row.className = 'saved-tpl-row';
       row.innerHTML = `
@@ -621,10 +621,13 @@
         render();
         showToast(`Loaded "${tpl.name}"`);
       });
-      row.querySelector('.saved-tpl-del').addEventListener('click', () => {
-        const updated = getSavedTemplates().filter((_, i) => i !== idx);
-        saveTemplatesList(updated);
-        renderSavedTemplatesList();
+      row.querySelector('.saved-tpl-del').addEventListener('click', async () => {
+        try {
+          await window.WrapUp.savedTemplates.remove(tpl.id);
+          await renderSavedTemplatesList();
+        } catch {
+          showToast('Could not delete the saved template.');
+        }
       });
       listEl.appendChild(row);
     });
@@ -768,23 +771,6 @@
     render();
   }
 
-  function importSavedTemplates(imported) {
-    const saved = getSavedTemplates();
-    const existing = new Set(saved.map((entry) => JSON.stringify([entry.name, entry.customTemplate.image, entry.customTemplate.slots])));
-    let added = 0;
-    for (const entry of imported) {
-      const key = JSON.stringify([entry.name, entry.customTemplate.image, entry.customTemplate.slots]);
-      if (existing.has(key)) continue;
-      existing.add(key);
-      saved.push(entry);
-      added++;
-    }
-    const skipped = imported.length - added;
-    if (added && !saveTemplatesList(saved)) return { added: 0, skipped, failed: true };
-    if (added) renderSavedTemplatesList();
-    return { added, skipped };
-  }
-
   function activateWorkspaceTab(tab) {
     const library = tab === 'library';
     document.body.classList.toggle('library-mode', library);
@@ -868,8 +854,7 @@
     });
 
     saveDownloadedWrapUp = window.WrapUp.bindLibrary({
-      getTemplates: getSavedTemplates,
-      importTemplates: importSavedTemplates,
+      onTemplatesChanged: renderSavedTemplatesList,
       addToWrapUp: async (read) => {
         if (!getTotalSlots()) {
           returnToEditor();
@@ -1247,7 +1232,7 @@
       showToast('Cleared all covers');
     });
 
-    document.getElementById('saveTemplateBtn').addEventListener('click', () => {
+    document.getElementById('saveTemplateBtn').addEventListener('click', async () => {
       if (!state.customTemplate) {
         showToast('Upload a template image first!');
         return;
@@ -1255,15 +1240,17 @@
       const defaultName = (state.customTemplate.name || 'My Template').replace(/\.[^/.]+$/, '');
       const name = prompt('Name your saved template:', defaultName);
       if (!name || !name.trim()) return;
-      const list = getSavedTemplates();
-      list.unshift({
-        name: name.trim(),
-        customTemplate: structuredClone(state.customTemplate),
-        cornerRadius: state.cornerRadius,
-      });
-      if (!saveTemplatesList(list)) return;
-      renderSavedTemplatesList();
-      showToast(`Saved "${name.trim()}"`);
+      try {
+        await window.WrapUp.savedTemplates.add({
+          name: name.trim(),
+          customTemplate: structuredClone(state.customTemplate),
+          cornerRadius: state.cornerRadius,
+        });
+        await renderSavedTemplatesList();
+        showToast(`Saved "${name.trim()}"`);
+      } catch {
+        showToast('Could not save the template. Check that browser storage is available.');
+      }
     });
 
     document.getElementById('exportPngBtn').addEventListener('click', () => exportImage('png'));

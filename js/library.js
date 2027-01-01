@@ -1,11 +1,32 @@
 (function () {
+  const templateStore = 'savedTemplates';
+  const legacyTemplateKey = 'monthly_reads_saved_templates_v2';
+
+  function readLegacyTemplates() {
+    try {
+      const entries = JSON.parse(localStorage.getItem(legacyTemplateKey) || '[]');
+      return Array.isArray(entries)
+        ? entries.filter((entry) => typeof entry?.name === 'string' && entry.customTemplate?.image)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
   function openLibrary() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open('monthly-reads-library', 3);
+      const request = indexedDB.open('monthly-reads-library', 4);
       request.onupgradeneeded = (event) => {
         if (event.oldVersion < 1) request.result.createObjectStore('reads', { keyPath: 'id' });
         if (event.oldVersion < 2) request.result.createObjectStore('wrapUpImages', { keyPath: 'id', autoIncrement: true });
         if (event.oldVersion < 3) request.result.createObjectStore('drafts');
+        if (event.oldVersion < 4) {
+          const store = request.result.createObjectStore(templateStore, { keyPath: 'id', autoIncrement: true });
+          for (const entry of readLegacyTemplates().reverse()) {
+            const { name, customTemplate, cornerRadius } = entry;
+            store.add({ name, customTemplate, cornerRadius });
+          }
+        }
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -84,7 +105,9 @@
       throw new Error('Invalid template');
     }
     const { image, name, width, height, slots, drawBehind, detectLabel } = template;
-    return { image, name, width, height, slots: slots.map(({ x, y, w, h }) => ({ x, y, w, h })),
+    return { image, name, width, height,
+      ...(template.exportLongEdge === 3840 ? { exportLongEdge: 3840 } : {}),
+      slots: slots.map(({ x, y, w, h }) => ({ x, y, w, h })),
       drawBehind: Boolean(drawBehind), detectLabel: typeof detectLabel === 'string' ? detectLabel : '' };
   }
 
@@ -192,12 +215,13 @@
   }
 
   async function readFullBackup() {
+    const stores = [...backupStores, templateStore];
     const records = await transact('readonly', (transaction) => {
-      const requests = Object.fromEntries(backupStores.map((store) => [store, transaction.objectStore(store).getAll()]));
+      const requests = Object.fromEntries(stores.map((store) => [store, transaction.objectStore(store).getAll()]));
       return { get result() {
-        return Object.fromEntries(backupStores.map((store) => [store, requests[store].result]));
+        return Object.fromEntries(stores.map((store) => [store, requests[store].result]));
       } };
-    }, backupStores);
+    }, stores);
     const drafts = new Map();
     for (const draft of records.drafts) {
       if (!draft.state.customTemplate && !draft.id) continue;
@@ -214,7 +238,8 @@
       });
       return { ...entry, backupId: backupImageId(entry), dataUrl };
     }));
-    return { reads: records.reads, drafts: [...drafts.values()], wrapUpImages };
+    const templates = records[templateStore].reverse().map(({ id, ...entry }) => entry);
+    return { reads: records.reads, drafts: [...drafts.values()], wrapUpImages, templates };
   }
 
   async function mergeBackup(backup) {
@@ -240,7 +265,25 @@
           }
         };
       }
-    }, backupStores);
+      const templates = transaction.objectStore(templateStore);
+      const existing = templates.getAll();
+      existing.onsuccess = () => {
+        const key = (entry) => JSON.stringify([
+          entry.name, entry.customTemplate.image, entry.customTemplate.slots, entry.cornerRadius ?? 0,
+        ]);
+        const known = new Set(existing.result.map(key));
+        for (const entry of [...backup.templates].reverse()) {
+          const fingerprint = key(entry);
+          if (known.has(fingerprint)) {
+            skipped++;
+            continue;
+          }
+          templates.add(entry);
+          known.add(fingerprint);
+          added++;
+        }
+      };
+    }, [...backupStores, templateStore]);
     return { added, skipped };
   }
 
@@ -359,7 +402,7 @@
     }
   }
 
-  function bindLibrary({ addToWrapUp, getTemplates, importTemplates }) {
+  function bindLibrary({ addToWrapUp, onTemplatesChanged }) {
     const { loadImages, renderImages } = bindWrapUpImages(() => refreshShelf());
     const monthPicker = document.getElementById('shelfMonth');
     const readStatus = document.getElementById('shelfStatus');
@@ -701,15 +744,11 @@
           return;
         }
         const { added, skipped } = await mergeBackup(backup);
-        const templates = importTemplates(backup.templates);
         search.value = '';
         monthPicker.value = '';
-        await refreshShelf();
-        const itemCount = added + templates.added;
-        const duplicateCount = skipped + templates.skipped;
-        status.textContent = itemCount + (itemCount === 1 ? ' item imported. ' : ' items imported. ')
-          + duplicateCount + (duplicateCount === 1 ? ' duplicate skipped.' : ' duplicates skipped.')
-          + (templates.failed ? ' Saved templates could not be imported.' : '');
+        await Promise.all([refreshShelf(), onTemplatesChanged()]);
+        status.textContent = added + (added === 1 ? ' item imported. ' : ' items imported. ')
+          + skipped + (skipped === 1 ? ' duplicate skipped.' : ' duplicates skipped.');
       } catch {
         status.textContent = 'Could not import your library. Check that browser storage is available.';
       } finally {
@@ -819,7 +858,7 @@
       try {
         const contents = await readFullBackup();
         const exportedAt = new Date().toISOString();
-        const backup = { format: 'monthly-reads-app', version: 2, exportedAt, ...contents, templates: getTemplates() };
+        const backup = { format: 'monthly-reads-app', version: 2, exportedAt, ...contents };
         downloadBackup(backup, 'monthly-reads-backup-' + exportedAt.slice(0, 10) + '.json');
         status.textContent = 'Backup downloaded. It includes private book notes.';
       } catch {
@@ -859,6 +898,11 @@
     };
   }
 
+  window.WrapUp.savedTemplates = {
+    list: async () => (await transact('readonly', (store) => store.getAll(), templateStore)).reverse(),
+    add: (entry) => transact('readwrite', (store) => store.add(entry), templateStore),
+    remove: (id) => transact('readwrite', (store) => store.delete(id), templateStore),
+  };
   window.WrapUp.bindLibrary = bindLibrary;
   window.WrapUp.openDraftStorage = openDraftStorage;
 })();

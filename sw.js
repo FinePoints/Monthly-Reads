@@ -9,7 +9,7 @@ self.addEventListener('install', (event) => {
     if (!response.ok || response.redirected) throw new Error('Monthly Reads page unavailable');
     const html = await response.clone().text();
     const assets = [...new Set(
-      Array.from(html.matchAll(/(?:href|src)="([^"]+)"/g), ([, path]) => path)
+      Array.from(html.matchAll(/(?:href|src|data-template-src)="([^"]+)"/g), ([, path]) => path)
         .filter((path) => localAsset.test(path))
     )];
     const cache = await caches.open(CACHE_NAME);
