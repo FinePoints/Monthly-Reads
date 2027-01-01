@@ -113,6 +113,20 @@
       drawBehind: Boolean(drawBehind), detectLabel: typeof detectLabel === 'string' ? detectLabel : '' };
   }
 
+  const validEditionFormats = ['print', 'digital', 'audiobook'];
+  const validPacings = ['slow', 'medium', 'fast'];
+
+  function validateEdition(ed) {
+    if (!ed || typeof ed !== 'object') return null;
+    if (!validEditionFormats.includes(ed.format)) return null;
+    const result = { format: ed.format };
+    if (typeof ed.isbn === 'string' && /^(?:\d{13}|\d{9}[\dX])$/i.test(ed.isbn)) result.isbn = ed.isbn;
+    if (typeof ed.coverImage === 'string' && validImage(ed.coverImage)) result.coverImage = ed.coverImage;
+    if (inRange(ed.totalPages, 20000) && ed.totalPages > 0) result.totalPages = ed.totalPages;
+    if (inRange(ed.totalAudioMinutes, 50000) && ed.totalAudioMinutes > 0) result.totalAudioMinutes = ed.totalAudioMinutes;
+    return result;
+  }
+
   function validateRead(read) {
     if (!read || typeof read.id !== 'string' || !/^[a-f0-9]{64}$/.test(read.id)
       || typeof read.title !== 'string' || !read.title.trim() || (read.image !== '' && !validImage(read.image))
@@ -124,11 +138,28 @@
     }
     const { id, image, title, rating, spice, savedAt } = read;
     const result = { id, image, title, rating, spice, savedAt };
-    for (const key of ['author', 'series', 'notes', 'finishedOn', 'dnfReason']) {
+    for (const key of ['author', 'series', 'notes', 'finishedOn', 'dnfReason', 'description']) {
       if (typeof read[key] === 'string') result[key] = read[key];
     }
     for (const key of ['seriesNumber', 'seriesTotal']) {
       if (inRange(read[key], 999)) result[key] = read[key];
+    }
+    if (Array.isArray(read.authors)) {
+      const authors = read.authors.filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim()).slice(0, 20);
+      if (authors.length) result.authors = authors;
+    }
+    for (const key of ['genres', 'moods']) {
+      if (Array.isArray(read[key])) {
+        const list = [...new Set(read[key].filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim()))].slice(0, 30);
+        if (list.length) result[key] = list;
+      }
+    }
+    if (validPacings.includes(read.pacing)) result.pacing = read.pacing;
+    const activeEdition = validateEdition(read.edition);
+    if (activeEdition) result.edition = activeEdition;
+    if (Array.isArray(read.editions)) {
+      const editions = read.editions.map(validateEdition).filter(Boolean).slice(0, 10);
+      if (editions.length) result.editions = editions;
     }
     if (typeof read.reread === 'boolean') result.reread = read.reread;
     if (read.rereadDates?.length) result.rereadDates = uniqueDates(read.rereadDates);
@@ -636,6 +667,35 @@
       if (validDate(date) && date <= window.WrapUp.localDay()) changeReread(date, true);
     });
 
+    function syncEditionFormatFields() {
+      const fmt = detailsForm.elements.editionFormat?.value || '';
+      const isAudio = fmt === 'audiobook';
+      const pagesLabel = document.getElementById('editionPagesLabel');
+      const audioLabel = document.getElementById('editionAudioLabel');
+      if (pagesLabel) pagesLabel.hidden = isAudio;
+      if (audioLabel) audioLabel.hidden = !isAudio;
+    }
+
+    function formatEditionSummary(read) {
+      const parts = [];
+      const ed = read.edition;
+      if (ed?.format) {
+        const label = ed.format === 'audiobook' ? 'Audiobook' : ed.format === 'digital' ? 'Digital' : 'Print';
+        parts.push(label);
+        if (ed.format === 'audiobook' && ed.totalAudioMinutes) {
+          const hrs = Math.floor(ed.totalAudioMinutes / 60);
+          const mins = ed.totalAudioMinutes % 60;
+          parts.push(hrs ? `${hrs}h ${mins}m` : `${mins}m`);
+        } else if (ed.totalPages) {
+          parts.push(`${ed.totalPages} pp`);
+        }
+      }
+      if (read.pacing) {
+        parts.push(read.pacing.charAt(0).toUpperCase() + read.pacing.slice(1));
+      }
+      return parts.join(' · ');
+    }
+
     function openReadDetails(read, defaultStatus = 'finished') {
       editingRead = read;
       pendingDetailsCover = '';
@@ -648,14 +708,34 @@
       if (saveReadDetailsBtn) {
         saveReadDetailsBtn.textContent = read ? 'Save Details' : 'Add to Library';
       }
-      for (const field of ['title', 'author', 'series', 'seriesNumber', 'seriesTotal', 'notes', 'dnfReason']) {
-        detailsForm.elements[field].value = read?.[field] || '';
+      for (const field of ['title', 'author', 'series', 'seriesNumber', 'seriesTotal', 'notes', 'dnfReason', 'description']) {
+        if (detailsForm.elements[field]) detailsForm.elements[field].value = read?.[field] || '';
       }
       detailsForm.elements.rating.value = String(read?.rating || 0);
       detailsForm.elements.spice.value = String(read?.spice || 0);
       detailsForm.elements.readingStatus.value = read ? (isFinished(read) ? 'finished' : 'dnf') : defaultStatus;
       detailsForm.elements.finishedOn.value = read?.finishedOn || (read?.dateUnknown ? '' : window.WrapUp.localDay(read?.savedAt));
       detailsForm.elements.reread.checked = Boolean(read?.reread);
+
+      // Edition, pacing, genres, and moods
+      const ed = read?.edition || read?.editions?.[0] || null;
+      if (detailsForm.elements.editionFormat) detailsForm.elements.editionFormat.value = ed?.format || '';
+      if (detailsForm.elements.isbn) detailsForm.elements.isbn.value = ed?.isbn || read?.isbn || '';
+      if (detailsForm.elements.totalPages) detailsForm.elements.totalPages.value = ed?.totalPages ? String(ed.totalPages) : '';
+      if (detailsForm.elements.totalAudioMinutes) detailsForm.elements.totalAudioMinutes.value = ed?.totalAudioMinutes ? String(ed.totalAudioMinutes) : '';
+      if (detailsForm.elements.pacing) detailsForm.elements.pacing.value = read?.pacing || '';
+      for (const group of ['genres', 'moods']) {
+        const selected = new Set(read?.[group] || []);
+        detailsForm.querySelectorAll(`[data-book-chip-group="${group}"] [data-book-chip]`).forEach((btn) => {
+          const active = selected.has(btn.dataset.bookChip);
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+      }
+      const metaDetails = document.getElementById('bookMetaDetails');
+      if (metaDetails) metaDetails.open = false;
+      syncEditionFormatFields();
+
       detailsStatus.textContent = '';
       detailsRatings.textContent = [
         read?.rating && `★ ${read.rating}/5`,
@@ -681,7 +761,8 @@
         if (readStatus.value === 'dnf' && (isFinished(read) || (month && readMonth(read) !== month))) return false;
         return (starsFilter.value === '' || Number(read.rating || 0) === Number(starsFilter.value))
           && (spiceFilter.value === '' || Number(read.spice || 0) === Number(spiceFilter.value))
-          && [read.title, read.author, read.series].some((field) => field?.toLowerCase().includes(query));
+          && [read.title, read.author, read.series, ...(read.genres || []), ...(read.moods || [])]
+            .some((field) => field?.toLowerCase().includes(query));
       });
       const filterCount = Number(readStatus.value !== 'finished') + Number(starsFilter.value !== '') + Number(spiceFilter.value !== '');
       filters.querySelector('summary').textContent = filterCount ? `Filters (${filterCount})` : 'Filters';
@@ -744,6 +825,12 @@
           const ratings = document.createElement('p');
           ratings.textContent = badges.join(' · ');
           card.append(ratings);
+        }
+        const edSummary = formatEditionSummary(read);
+        if (edSummary) {
+          const edLine = document.createElement('p');
+          edLine.textContent = edSummary;
+          card.append(edLine);
         }
 
         const use = document.createElement('button');
@@ -832,6 +919,14 @@
       });
     }
     detailsForm.elements.readingStatus.addEventListener('change', syncReadStatus);
+    detailsForm.elements.editionFormat?.addEventListener('change', syncEditionFormatFields);
+    detailsForm.querySelectorAll('[data-book-chip-group] [data-book-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const active = !chip.classList.contains('active');
+        chip.classList.toggle('active', active);
+        chip.setAttribute('aria-pressed', String(active));
+      });
+    });
     document.getElementById('closeReadDetailsBtn').addEventListener('click', () => detailsDialog.close());
     detailsForm.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -846,16 +941,46 @@
       const spice = Math.max(0, Math.min(5, Math.round(Number(form.get('spice')) || 0)));
       const fields = { title, rating, spice, reread: form.has('reread'), readingStatus: form.get('readingStatus') };
       fields.dnfReason = String(form.get('dnfReason')).trim();
-      for (const key of ['author', 'finishedOn', 'series', 'notes']) fields[key] = String(form.get(key)).trim();
+      for (const key of ['author', 'finishedOn', 'series', 'notes', 'description']) {
+        fields[key] = String(form.get(key) || '').trim();
+      }
+      const authors = fields.author ? fields.author.split(',').map((a) => a.trim()).filter(Boolean) : [];
+      if (authors.length) fields.authors = authors;
       fields.dateUnknown = !fields.finishedOn;
       for (const key of ['seriesNumber', 'seriesTotal']) fields[key] = Number(form.get(key)) || 0;
       if (fields.seriesTotal && fields.seriesNumber > fields.seriesTotal) {
         detailsStatus.textContent = 'Book number is higher than the series total.';
         return;
       }
+      const pacing = String(form.get('pacing') || '').trim();
+      fields.pacing = validPacings.includes(pacing) ? pacing : '';
+      fields.genres = Array.from(detailsForm.querySelectorAll('[data-book-chip-group="genres"] [data-book-chip].active'))
+        .map((btn) => btn.dataset.bookChip);
+      fields.moods = Array.from(detailsForm.querySelectorAll('[data-book-chip-group="moods"] [data-book-chip].active'))
+        .map((btn) => btn.dataset.bookChip);
+
+      const cleanIsbn = String(form.get('isbn') || '').replace(/[-\s]/g, '').toUpperCase();
+      if (/^(?:\d{13}|\d{9}[\dX])$/.test(cleanIsbn)) fields.isbn = cleanIsbn;
+
       if (pendingDetailsCover) {
         fields.image = pendingDetailsCover;
         fields.coverConfirmed = true;
+      }
+
+      const fmt = String(form.get('editionFormat') || '').trim();
+      if (validEditionFormats.includes(fmt)) {
+        const totalPages = Math.max(0, Math.min(20000, Math.round(Number(form.get('totalPages')) || 0)));
+        const totalAudioMinutes = Math.max(0, Math.min(50000, Math.round(Number(form.get('totalAudioMinutes')) || 0)));
+        const activeEdition = {
+          format: fmt,
+          ...(fields.isbn ? { isbn: fields.isbn } : {}),
+          ...((fields.image || editingRead?.image) ? { coverImage: fields.image || editingRead.image } : {}),
+          ...(fmt !== 'audiobook' && totalPages ? { totalPages } : {}),
+          ...(fmt === 'audiobook' && totalAudioMinutes ? { totalAudioMinutes } : {}),
+        };
+        fields.edition = activeEdition;
+        const existingEditions = (editingRead?.editions || []).filter((e) => e && e.format !== fmt);
+        fields.editions = [activeEdition, ...existingEditions];
       }
       try {
         let savedRecord = null;

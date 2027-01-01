@@ -1726,6 +1726,24 @@ body:has(.install-banner:not([hidden])) .app-update {
   gap: 6px;
 }
 
+.book-meta-details {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+
+.book-meta-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.book-meta-body {
+  margin-top: 12px;
+}
+
 @media print {
   @page { margin: 14mm; }
 
