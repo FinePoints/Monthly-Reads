@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="bfa766ed17ad3b63" />
+  <meta name="monthly-reads-version" content="18f6d59a1aff6be4" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=7068ceae8a0a5b89" />
+  <link rel="stylesheet" href="styles.css?v=eec88bc6bd3719dd" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -578,6 +578,34 @@
           </div>
         </details>
 
+        <details class="book-meta-details" id="contentWarningsDetails">
+          <summary id="contentWarningsSummary">Content Warnings</summary>
+          <div class="project-form book-meta-body">
+            <div class="cw-add-row">
+              <input type="text" id="cwLabelInput" list="cwSuggestions" maxlength="100" placeholder="Warning label (e.g. Gore, Cheating)" />
+              <datalist id="cwSuggestions">
+                <option value="Cheating"></option>
+                <option value="Gore"></option>
+                <option value="Violence"></option>
+                <option value="Character death"></option>
+                <option value="Non-con / Dub-con"></option>
+                <option value="Pregnancy trope"></option>
+                <option value="Mental health"></option>
+                <option value="Grief"></option>
+                <option value="Abuse"></option>
+                <option value="Cliffhangers"></option>
+              </datalist>
+              <select id="cwSeveritySelect" aria-label="Severity level">
+                <option value="minor">Minor</option>
+                <option value="moderate" selected>Moderate</option>
+                <option value="graphic">Graphic</option>
+              </select>
+              <button type="button" id="addCwBtn" class="btn btn-secondary btn-sm">+ Add</button>
+            </div>
+            <ul id="cwList" class="cw-list"></ul>
+          </div>
+        </details>
+
         <label>Private notes <textarea name="notes" rows="3" maxlength="5000"></textarea></label>
         <label class="toggle-row"><input name="reread" type="checkbox" /> Would reread</label>
         <p id="readDetailsStatus" class="muted-hint" role="status"></p>
@@ -814,7 +842,7 @@
   <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
   <script defer src="js/account.js?v=4e3143654aa9f135"></script>
-  <script defer src="js/library.js?v=25fa0fb4470f5e3a"></script>
+  <script defer src="js/library.js?v=7368cdc72d1ee504"></script>
   <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
   <script defer src="js/app.js?v=0f98c803f7484a9d"></script>
 </body>

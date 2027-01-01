@@ -115,6 +115,16 @@
 
   const validEditionFormats = ['print', 'digital', 'audiobook'];
   const validPacings = ['slow', 'medium', 'fast'];
+  const validWarningSeverities = ['minor', 'moderate', 'graphic'];
+
+  function validateContentWarning(cw, fallbackBookId = '') {
+    if (!cw || typeof cw !== 'object') return null;
+    const label = typeof cw.label === 'string' ? cw.label.trim().slice(0, 100) : '';
+    if (!label || !validWarningSeverities.includes(cw.severity)) return null;
+    const votes = Number.isInteger(cw.votes) && cw.votes >= 1 && cw.votes <= 1000000 ? cw.votes : 1;
+    const bookId = typeof cw.bookId === 'string' && cw.bookId.trim() ? cw.bookId.trim() : fallbackBookId;
+    return { bookId, label, severity: cw.severity, votes };
+  }
 
   function validateEdition(ed) {
     if (!ed || typeof ed !== 'object') return null;
@@ -160,6 +170,10 @@
     if (Array.isArray(read.editions)) {
       const editions = read.editions.map(validateEdition).filter(Boolean).slice(0, 10);
       if (editions.length) result.editions = editions;
+    }
+    if (Array.isArray(read.contentWarnings)) {
+      const contentWarnings = read.contentWarnings.map((cw) => validateContentWarning(cw, id)).filter(Boolean).slice(0, 50);
+      if (contentWarnings.length) result.contentWarnings = contentWarnings;
     }
     if (typeof read.reread === 'boolean') result.reread = read.reread;
     if (read.rereadDates?.length) result.rereadDates = uniqueDates(read.rereadDates);
@@ -484,11 +498,17 @@
     const rereadList = document.getElementById('rereadDates');
     let editingRead;
     let pendingDetailsCover = '';
+    let pendingContentWarnings = [];
     let savingReread = false;
     const detailsCoverBtn = document.getElementById('detailsCoverBtn');
     const detailsCoverInput = document.getElementById('detailsCoverInput');
     const detailsCoverName = document.getElementById('detailsCoverName');
     const saveReadDetailsBtn = document.getElementById('saveReadDetailsBtn');
+    const cwLabelInput = document.getElementById('cwLabelInput');
+    const cwSeveritySelect = document.getElementById('cwSeveritySelect');
+    const addCwBtn = document.getElementById('addCwBtn');
+    const cwList = document.getElementById('cwList');
+    const cwSummary = document.getElementById('contentWarningsSummary');
     const exportButton = document.getElementById('exportLibraryBtn');
     const importButton = document.getElementById('importLibraryBtn');
     const importInput = document.getElementById('importLibraryInput');
@@ -696,6 +716,86 @@
       return parts.join(' · ');
     }
 
+    function renderContentWarnings() {
+      if (cwSummary) {
+        cwSummary.textContent = pendingContentWarnings.length
+          ? `Content Warnings (${pendingContentWarnings.length})`
+          : 'Content Warnings';
+      }
+      if (!cwList) return;
+      cwList.replaceChildren(...pendingContentWarnings.map((cw, idx) => {
+        const li = document.createElement('li');
+        li.className = 'cw-item';
+        const main = document.createElement('div');
+        main.className = 'cw-item-main';
+        const label = document.createElement('span');
+        label.className = 'cw-label';
+        label.textContent = cw.label;
+        const sev = document.createElement('span');
+        sev.className = `cw-severity ${cw.severity}`;
+        sev.textContent = cw.severity;
+        main.append(label, sev);
+
+        const actions = document.createElement('div');
+        actions.className = 'cw-item-actions';
+        const voteBtn = document.createElement('button');
+        voteBtn.type = 'button';
+        voteBtn.className = 'btn btn-secondary btn-sm';
+        voteBtn.textContent = `▲ ${cw.votes}`;
+        voteBtn.title = 'Upvote content warning';
+        voteBtn.addEventListener('click', () => {
+          pendingContentWarnings[idx] = { ...cw, votes: cw.votes + 1 };
+          renderContentWarnings();
+        });
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-ghost btn-sm';
+        delBtn.textContent = '×';
+        delBtn.setAttribute('aria-label', `Remove ${cw.label}`);
+        delBtn.addEventListener('click', () => {
+          pendingContentWarnings.splice(idx, 1);
+          renderContentWarnings();
+        });
+        actions.append(voteBtn, delBtn);
+        li.append(main, actions);
+        return li;
+      }));
+    }
+
+    function addContentWarningFromInputs() {
+      const label = (cwLabelInput?.value || '').trim().slice(0, 100);
+      const severity = cwSeveritySelect?.value || 'moderate';
+      if (!label || !validWarningSeverities.includes(severity)) return;
+      const existingIdx = pendingContentWarnings.findIndex(
+        (w) => w.label.toLowerCase() === label.toLowerCase() && w.severity === severity
+      );
+      if (existingIdx >= 0) {
+        const cur = pendingContentWarnings[existingIdx];
+        pendingContentWarnings[existingIdx] = { ...cur, votes: cur.votes + 1 };
+      } else {
+        pendingContentWarnings.push({
+          bookId: editingRead?.id || '',
+          label,
+          severity,
+          votes: 1,
+        });
+      }
+      if (cwLabelInput) cwLabelInput.value = '';
+      renderContentWarnings();
+    }
+
+    function getMatchedAvoidWarnings(read) {
+      if (!read?.contentWarnings?.length) return [];
+      const prefs = window.WrapUp.account?.getProfile?.()?.preferences;
+      if (!prefs) return [];
+      const avoid = new Set([
+        ...(prefs.avoidTopics || []),
+        ...(prefs.avoidCustom ? prefs.avoidCustom.split(',') : []),
+      ].map((s) => s.trim().toLowerCase()).filter(Boolean));
+      if (!avoid.size) return [];
+      return read.contentWarnings.filter((cw) => avoid.has(cw.label.toLowerCase()));
+    }
+
     function openReadDetails(read, defaultStatus = 'finished') {
       editingRead = read;
       pendingDetailsCover = '';
@@ -734,6 +834,11 @@
       }
       const metaDetails = document.getElementById('bookMetaDetails');
       if (metaDetails) metaDetails.open = false;
+      const cwDetails = document.getElementById('contentWarningsDetails');
+      if (cwDetails) cwDetails.open = false;
+      pendingContentWarnings = (read?.contentWarnings || []).map((cw) => ({ ...cw }));
+      if (cwLabelInput) cwLabelInput.value = '';
+      renderContentWarnings();
       syncEditionFormatFields();
 
       detailsStatus.textContent = '';
@@ -832,6 +937,17 @@
           edLine.textContent = edSummary;
           card.append(edLine);
         }
+        const matchedCw = getMatchedAvoidWarnings(read);
+        if (matchedCw.length) {
+          const cwAlert = document.createElement('p');
+          cwAlert.className = 'cw-card-alert';
+          cwAlert.textContent = `⚠ CW: ${matchedCw.map((w) => `${w.label} (${w.severity})`).join(', ')}`;
+          card.append(cwAlert);
+        } else if (read.contentWarnings?.length) {
+          const cwLine = document.createElement('p');
+          cwLine.textContent = `${read.contentWarnings.length} content ${read.contentWarnings.length === 1 ? 'warning' : 'warnings'}`;
+          card.append(cwLine);
+        }
 
         const use = document.createElement('button');
         use.type = 'button';
@@ -918,6 +1034,15 @@
         reader.readAsDataURL(file);
       });
     }
+    if (addCwBtn) addCwBtn.addEventListener('click', addContentWarningFromInputs);
+    if (cwLabelInput) {
+      cwLabelInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addContentWarningFromInputs();
+        }
+      });
+    }
     detailsForm.elements.readingStatus.addEventListener('change', syncReadStatus);
     detailsForm.elements.editionFormat?.addEventListener('change', syncEditionFormatFields);
     detailsForm.querySelectorAll('[data-book-chip-group] [data-book-chip]').forEach((chip) => {
@@ -987,14 +1112,17 @@
         await transact('readwrite', (store) => {
           const now = Date.now();
           if (!readId) {
+            const newId = hex(crypto.getRandomValues(new Uint8Array(32)));
+            const contentWarnings = pendingContentWarnings.map((cw) => ({ ...cw, bookId: newId }));
             savedRecord = {
-              id: hex(crypto.getRandomValues(new Uint8Array(32))),
+              id: newId,
               image: '',
               rating: 0,
               spice: 0,
               savedAt: now,
               updatedAt: now,
               ...fields,
+              ...(contentWarnings.length ? { contentWarnings } : {}),
             };
             store.add(savedRecord);
             return;
@@ -1002,7 +1130,13 @@
           const request = store.get(readId);
           request.onsuccess = () => {
             if (request.result) {
-              savedRecord = { ...request.result, ...fields, updatedAt: now };
+              const contentWarnings = pendingContentWarnings.map((cw) => ({ ...cw, bookId: readId }));
+              savedRecord = {
+                ...request.result,
+                ...fields,
+                contentWarnings,
+                updatedAt: now,
+              };
               store.put(savedRecord);
             }
           };
@@ -1263,6 +1397,9 @@
     }
 
     window.addEventListener('monthly-reads-account-changed', () => {
+      if (reads.length) render();
+    });
+    window.addEventListener('monthly-reads-profile-changed', () => {
       if (reads.length) render();
     });
 
