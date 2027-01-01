@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="9f3426c7815b05fc" />
+  <meta name="monthly-reads-version" content="ba7cf6e6bb8370b8" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=ee55e0bc97add204" />
+  <link rel="stylesheet" href="styles.css?v=e6e4286252d234f4" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -48,6 +48,7 @@
       <div class="more-menu-wrap mobile-only">
         <button type="button" id="moreMenuBtn" class="btn btn-secondary btn-icon" aria-label="More actions" aria-expanded="false">⋯</button>
         <div id="moreMenu" class="more-menu" hidden>
+          <button type="button" data-menu-action="install-help" id="appleInstallMenuBtn" hidden>Install on iPhone or iPad</button>
           <button type="button" data-menu-action="upload-template">Use Your Own Template</button>
           <button type="button" data-menu-action="share-wrap-up">Share Wrap-Up</button>
           <button type="button" data-menu-action="export-jpg">Download JPG</button>
@@ -395,6 +396,19 @@
     </section>
   </main>
 
+  <dialog id="appleInstallDialog" class="app-dialog" aria-labelledby="appleInstallHeading">
+    <h2 id="appleInstallHeading" class="library-heading">Install Monthly Reads</h2>
+    <ol class="install-steps">
+      <li><strong>Open the site in Safari.</strong> If you’re in another app’s browser, open Safari directly and enter <strong>books.novixops.app</strong> in the address bar.</li>
+      <li><strong>Find Safari’s Share button.</strong> Look near the address bar for a square with an arrow pointing up. If the toolbar is hidden, tap the address bar or scroll up a little. If you see <strong>⋯</strong> in Safari’s toolbar, tap it and choose <strong>Share</strong>. The pink Share button inside Monthly Reads shares your wrap-up image.</li>
+      <li><strong>Choose Add to Home Screen.</strong> Swipe up in the Share sheet to see the list of actions. If <strong>Add to Home Screen</strong> is missing, tap <strong>Edit Actions</strong> at the bottom and look for it there.</li>
+      <li><strong>Finish installing.</strong> Turn on <strong>Open as Web App</strong> if that switch appears, then tap <strong>Add</strong> in the top-right corner. Open the new <strong>Monthly Reads</strong> icon on your Home Screen.</li>
+    </ol>
+    <form method="dialog">
+      <button type="submit" class="btn btn-primary">Done</button>
+    </form>
+  </dialog>
+
   <dialog id="coverFinderDialog" class="app-dialog cover-finder-dialog" aria-labelledby="coverFinderHeading">
     <div class="project-form">
       <h2 id="coverFinderHeading" class="library-heading">Find a Cover</h2>
@@ -491,7 +505,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script defer src="js/install.js?v=c44ec7b6b6502f00"></script>
+  <script defer src="js/install.js?v=c72ece99f1fe5184"></script>
   <script defer src="js/updates.js?v=e7ace54f185eaf86"></script>
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
   <script defer src="js/renderer.js?v=015ceb3397c94b03"></script>

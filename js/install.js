@@ -2,10 +2,11 @@
   const banner = document.getElementById('installBanner');
   const message = document.getElementById('installMessage');
   const install = document.getElementById('installAppBtn');
+  const appleMenu = document.getElementById('appleInstallMenuBtn');
+  const appleDialog = document.getElementById('appleInstallDialog');
   const standalone = window.matchMedia('(display-mode: standalone)');
   const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const showAppleHelp = appleMobile && typeof navigator.standalone === 'boolean';
   let promptEvent = null;
   let installed = false;
   let dismissed = false;
@@ -16,12 +17,12 @@
   }
 
   function render() {
-    banner.hidden = installed || dismissed || standalone.matches || navigator.standalone === true
-      || (!promptEvent && !showAppleHelp);
-    install.hidden = !promptEvent;
-    message.textContent = promptEvent
-      ? 'Add Monthly Reads to your home screen.'
-      : 'Tap Share, then Add to Home Screen to install Monthly Reads.';
+    const homeScreen = installed || standalone.matches || navigator.standalone === true;
+    appleMenu.hidden = !appleMobile || homeScreen;
+    banner.hidden = homeScreen || dismissed || (!promptEvent && !appleMobile);
+    install.hidden = !promptEvent && !appleMobile;
+    install.textContent = promptEvent ? 'Install' : 'How to Install';
+    message.textContent = 'Add Monthly Reads to your home screen.';
   }
 
   window.addEventListener('beforeinstallprompt', (event) => {
@@ -36,10 +37,20 @@
     render();
   });
 
-  standalone.addEventListener('change', render);
+  if (standalone.addEventListener) standalone.addEventListener('change', render);
+  else standalone.addListener(render);
+
+  function showAppleInstructions() {
+    if (!appleDialog.open) appleDialog.showModal();
+  }
+
+  appleMenu.addEventListener('click', showAppleInstructions);
 
   install.addEventListener('click', async () => {
-    if (!promptEvent) return;
+    if (!promptEvent) {
+      if (appleMobile) showAppleInstructions();
+      return;
+    }
     const event = promptEvent;
     promptEvent = null;
     install.disabled = true;

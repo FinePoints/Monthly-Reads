@@ -1918,3 +1918,18 @@ body:has(.install-banner:not([hidden])) .app-update {
     padding-inline: 7px;
   }
 }
+
+
+.more-menu button[hidden] {
+  display: none;
+}
+
+.install-steps {
+  padding-inline-start: 22px;
+  margin: 12px 0 18px;
+  color: var(--muted);
+}
+
+.install-steps li + li {
+  margin-top: 8px;
+}
