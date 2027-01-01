@@ -525,7 +525,7 @@
     reader.readAsDataURL(file);
   }
 
-  function prepareFinishedImage(format, visibility = {}) {
+  function prepareFinishedImage(visibility) {
     const canvas = document.createElement('canvas');
     window.WrapUp.renderWrapUp(canvas, { ...state, ...visibility }, imageCache, {
       forExport: true,
@@ -535,13 +535,12 @@
     });
     const title = draftName || state.customTemplate.name || 'Monthly wrap-up';
     const base = title.replace(/\.[^/.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
     return {
-      dataUrl: canvas.toDataURL(mime, 0.95),
+      dataUrl: canvas.toDataURL('image/png'),
       items: state.items.slice(0, getTotalSlots()).filter((item) => item?.image),
       title,
       month: draftMonth,
-      filename: `${base || 'monthly-reads'}-filled.${format}`,
+      filename: `${base || 'monthly-reads'}-filled.png`,
       width: canvas.width,
       height: canvas.height,
     };
@@ -560,19 +559,6 @@
     link.href = snapshot.dataUrl;
     link.click();
     archiveFinishedImage(snapshot, 'Downloaded');
-  }
-
-  function exportImage(format) {
-    if (!state.customTemplate?.image) {
-      showToast('Upload a template image first!');
-      return;
-    }
-    try {
-      downloadFinishedImage(prepareFinishedImage(format));
-    } catch (error) {
-      console.error(error);
-      showToast('Could not export. Try uploading any online covers as files.', 5000);
-    }
   }
 
   function syncFormControls() {
@@ -848,7 +834,7 @@
         showToast('Choose a template before downloading.');
         return null;
       },
-      prepare: (visibility) => prepareFinishedImage('png', visibility),
+      prepare: prepareFinishedImage,
       save: archiveFinishedImage,
       download: downloadFinishedImage,
     });
@@ -1077,11 +1063,17 @@
     });
 
     // Cover search
+    const scanIsbnBtn = document.getElementById('scanIsbnBtn');
+    window.WrapUp.bindIsbnScanner((isbn) => {
+      document.getElementById('searchInput').value = isbn;
+      runSearch();
+    });
     document.querySelectorAll('[data-media]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (activeMediaType === btn.dataset.media) return;
         searchRequest++;
         activeMediaType = btn.dataset.media;
+        scanIsbnBtn.hidden = activeMediaType !== 'books';
         document.getElementById('searchResults').replaceChildren();
         document.getElementById('searchStatus').textContent = activeMediaType === 'books'
           ? 'Search by title, author, or ISBN to find a cover.'
@@ -1193,7 +1185,6 @@
           moreMenuBtn.setAttribute('aria-expanded', 'false');
           const action = btn.dataset.menuAction;
           if (action === 'upload-template') triggerTemplateUpload();
-          else if (action === 'export-jpg') exportImage('jpg');
           else if (action === 'save-template') document.getElementById('saveTemplateBtn').click();
           else if (action === 'clear-all') document.getElementById('clearAllBtn').click();
         });
@@ -1252,7 +1243,6 @@
       }
     });
 
-    document.getElementById('exportJpgBtn').addEventListener('click', () => exportImage('jpg'));
 
     window.addEventListener('resize', syncOverlayBounds);
     if (typeof ResizeObserver !== 'undefined') {

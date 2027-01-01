@@ -438,20 +438,24 @@
     const missingList = document.getElementById('missingCoverList');
     const missingStatus = document.getElementById('missingCoverStatus');
     const brokenCovers = new Map();
+    async function saveCover(read, image, isbn) {
+      let saved = false;
+      await transact('readwrite', (store) => {
+        const lookup = store.get(read.id);
+        lookup.onsuccess = () => {
+          const current = lookup.result;
+          if (!current || current.image !== read.image) return;
+          store.put({ ...current, image, isbn, coverConfirmed: true });
+          saved = true;
+        };
+      });
+      if (saved) brokenCovers.delete(read.id);
+      return saved;
+    }
+
     const openCoverFinder = window.WrapUp.bindCoverFinder({
       saveCover: async (read, image, isbn) => {
-        let saved = false;
-        await transact('readwrite', (store) => {
-          const lookup = store.get(read.id);
-          lookup.onsuccess = () => {
-            const current = lookup.result;
-            if (!current || current.image !== read.image) return;
-            store.put({ ...current, image, isbn, coverConfirmed: true });
-            saved = true;
-          };
-        });
-        if (!saved) throw new Error('Read changed');
-        brokenCovers.delete(read.id);
+        if (!await saveCover(read, image, isbn)) throw new Error('Read changed');
       },
       onSaved: async (read) => {
         await refreshShelf();
@@ -773,6 +777,32 @@
 
     const csvButton = document.getElementById('importReadingHistoryBtn');
     const csvInput = document.getElementById('readingHistoryInput');
+    async function fillImportedCovers(imported, summary) {
+      let next = 0;
+      let checked = 0;
+      let saved = 0;
+      const showProgress = () => {
+        status.textContent = `${summary} Checking covers (${checked} of ${imported.length})…`;
+      };
+      async function checkCovers() {
+        while (next < imported.length) {
+          const read = imported[next++];
+          try {
+            const image = await window.WrapUp.findImportedCover(read);
+            if (image && await saveCover(read, image, read.isbn)) saved++;
+          } catch {
+            // Keep the imported book available in Missing Covers.
+          }
+          checked++;
+          showProgress();
+        }
+      }
+      showProgress();
+      const workers = Math.min(3, imported.length);
+      await Promise.all(Array.from({ length: workers }, checkCovers));
+      return saved;
+    }
+
     csvButton.addEventListener('click', () => csvInput.click());
     csvInput.addEventListener('change', async () => {
       const file = csvInput.files[0];
@@ -790,7 +820,7 @@
 
         const normalize = (value) => (value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
         let duplicates = 0;
-        let imported = 0;
+        const imported = [];
         await transact('readwrite', (store) => {
           const request = store.getAll();
           request.onsuccess = () => {
@@ -808,10 +838,11 @@
                 duplicates++;
                 continue;
               }
-              store.add({ id: hex(crypto.getRandomValues(new Uint8Array(32))), ...book });
+              const read = { id: hex(crypto.getRandomValues(new Uint8Array(32))), ...book };
+              store.add(read);
               authors.add(author);
               titles.set(title, authors);
-              imported++;
+              imported.push(read);
             }
           };
         });
@@ -822,9 +853,15 @@
         starsFilter.value = '';
         spiceFilter.value = '';
         await refreshShelf();
-        status.textContent = history.provider + ': ' + imported + (imported === 1 ? ' read imported' : ' reads imported')
+        const summary = history.provider + ': ' + imported.length + (imported.length === 1 ? ' read imported' : ' reads imported')
           + ' · ' + duplicates + (duplicates === 1 ? ' duplicate' : ' duplicates')
           + ' · ' + history.skipped + (history.skipped === 1 ? ' other row skipped.' : ' other rows skipped.');
+        status.textContent = summary;
+        if (imported.length) {
+          const covers = await fillImportedCovers(imported, summary);
+          if (covers) await refreshShelf();
+          status.textContent = `${summary} Covers added for ${covers} of ${imported.length}.`;
+        }
       } catch {
         status.textContent = 'Could not save the imported reading history. Check that browser storage is available.';
       } finally {

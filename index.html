@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="4acc0ffff2ece048" />
+  <meta name="monthly-reads-version" content="f97830c7c842665c" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=2c7b8d265c4e7c69" />
+  <link rel="stylesheet" href="styles.css?v=26239b10f6b0d055" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -42,14 +42,12 @@
       <button type="button" id="saveTemplateBtn" class="btn btn-secondary desktop-only">Save Template</button>
       <div class="export-group">
         <button type="button" id="openDownloadBtn" class="btn btn-primary" aria-haspopup="dialog">Download</button>
-        <button type="button" id="exportJpgBtn" class="btn btn-secondary desktop-only" title="Export as JPG">JPG</button>
       </div>
       <div class="more-menu-wrap mobile-only">
         <button type="button" id="moreMenuBtn" class="btn btn-secondary btn-icon" aria-label="More actions" aria-expanded="false">⋯</button>
         <div id="moreMenu" class="more-menu" hidden>
           <button type="button" data-menu-action="install-help" id="appleInstallMenuBtn" hidden>Install on iPhone or iPad</button>
           <button type="button" data-menu-action="upload-template">Use Your Own Template</button>
-          <button type="button" data-menu-action="export-jpg">Download JPG</button>
           <button type="button" data-menu-action="save-template">Save Template</button>
           <button type="button" data-menu-action="clear-all" class="danger">Clear All Covers</button>
         </div>
@@ -80,6 +78,7 @@
             <button type="button" class="pill active" data-media="books">Books</button>
             <button type="button" class="pill" data-media="movies">Movies</button>
             <button type="button" class="pill" data-media="albums">Albums</button>
+            <button type="button" class="btn btn-secondary btn-sm scan-isbn-btn" id="scanIsbnBtn" aria-haspopup="dialog">Scan ISBN</button>
           </div>
           <form id="searchForm" class="search-bar">
             <input
@@ -298,7 +297,7 @@
           <div class="book-art" aria-hidden="true">
             <span class="book book-back"></span>
             <span class="book book-front">
-              <img class="book-cover-image" src="assets/paperback-cover.jpg?v=8ad7fda50b7064d9" alt="" />
+              <img class="book-cover-image" src="assets/paperback-cover.jpg?v=60871e9492763042" alt="" />
             </span>
           </div>
         </div>
@@ -407,6 +406,21 @@
     </form>
   </dialog>
 
+  <dialog id="isbnScannerDialog" class="app-dialog" aria-labelledby="isbnScannerHeading" aria-describedby="isbnScannerHelp" data-decoder-src="js/zxing-0-21-3.js?v=e3576cb1bbb520ce">
+    <div class="project-form">
+      <h2 id="isbnScannerHeading" class="library-heading">Scan a Book ISBN</h2>
+      <p id="isbnScannerHelp" class="muted-hint">Point your camera at the main barcode on the back of the book. Keep all the bars in view.</p>
+      <video id="isbnCamera" class="isbn-camera" autoplay muted playsinline hidden aria-label="Book barcode camera preview"></video>
+      <p id="isbnScannerStatus" class="muted-hint" role="status"></p>
+      <div class="library-actions">
+        <button type="button" class="btn btn-secondary" id="startIsbnCameraBtn" hidden>Try Camera Again</button>
+        <button type="button" class="btn btn-secondary" id="scanIsbnPhotoBtn">Scan a Photo</button>
+        <input type="file" id="isbnPhotoInput" accept="image/*" hidden />
+        <button type="button" class="btn btn-ghost" id="closeIsbnScannerBtn">Close</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="coverFinderDialog" class="app-dialog cover-finder-dialog" aria-labelledby="coverFinderHeading">
     <div class="project-form">
       <h2 id="coverFinderHeading" class="library-heading">Find a Cover</h2>
@@ -507,12 +521,13 @@
   <script defer src="js/updates.js?v=e7ace54f185eaf86"></script>
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
   <script defer src="js/renderer.js?v=015ceb3397c94b03"></script>
-  <script defer src="js/search.js?v=13604c91bd07a5ba"></script>
+  <script defer src="js/search.js?v=b0524cb0edfd62d3"></script>
+  <script defer src="js/isbn-scanner.js?v=41d18052938020d2"></script>
   <script defer src="js/reports.js?v=e2c95ccaa211f87f"></script>
   <script defer src="js/reading-import.js?v=19a63384b9df7066"></script>
-  <script defer src="js/cover-finder.js?v=014220600452dfb9"></script>
-  <script defer src="js/library.js?v=655e12b7ffa554b1"></script>
+  <script defer src="js/cover-finder.js?v=5601f64f9b484cc0"></script>
+  <script defer src="js/library.js?v=c8b0c1b93585a06e"></script>
   <script defer src="js/projects.js?v=19974c396aec2343"></script>
-  <script defer src="js/app.js?v=9facd88f55138d23"></script>
+  <script defer src="js/app.js?v=740cd8ac514f6e5f"></script>
 </body>
 </html>

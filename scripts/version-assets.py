@@ -6,7 +6,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "index.html"
-ASSET_URL = re.compile(r'((?:href|src|data-template-src)=")(styles\.css|js/[\w-]+\.js|assets/[\w-]+\.(?:jpg|png|ico)|manifest\.webmanifest)(?:\?v=[\w-]+)?(")')
+ASSET_URL = re.compile(r'((?:href|src|data-template-src|data-decoder-src)=")(styles\.css|js/[\w-]+\.js|assets/[\w-]+\.(?:jpg|png|ico)|manifest\.webmanifest)(?:\?v=[\w-]+)?(")')
 
 PAGE_VERSION = re.compile(r'(name="monthly-reads-version" content=")[a-f0-9]{16}(")')
 

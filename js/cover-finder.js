@@ -5,6 +5,36 @@
     return /^https:\/\/covers\.openlibrary\.org\/b\/isbn\/([0-9X]+)-[SML]\.jpg(?:\?|$)/i.exec(read.image || '')?.[1] || '';
   }
 
+  async function usableCover(image, thumbnail) {
+    for (const url of new Set([image, thumbnail].filter(Boolean))) {
+      try {
+        const { img } = await window.WrapUp.loadImage(url, { exportableOnly: true, useProxy: false });
+        if (img.naturalWidth > 1 && img.naturalHeight > 1) return url;
+      } catch {
+        // Try the thumbnail or the next catalog's cover.
+      }
+    }
+    return '';
+  }
+
+  async function findImportedCover(read) {
+    const normalize = (value) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+    async function firstUsable(books) {
+      for (const book of books) {
+        const image = await usableCover(book.image, book.thumb);
+        if (image) return image;
+      }
+      return '';
+    }
+
+    const exact = await firstUsable(await window.WrapUp.searchBookCovers(read, { exactISBN: true }));
+    if (exact || !read.author) return exact;
+    const title = normalize(read.title);
+    const author = normalize(read.author);
+    const books = await window.WrapUp.searchBookCovers(read);
+    return firstUsable(books.filter((book) => normalize(book.title) === title && normalize(book.subtitle) === author));
+  }
+
   function bindCoverFinder({ saveCover, onSaved }) {
     const dialog = document.getElementById('coverFinderDialog');
     const form = document.getElementById('coverFinderForm');
@@ -33,14 +63,8 @@
       results.querySelectorAll('button').forEach((button) => { button.disabled = true; });
       status.textContent = 'Checking that this cover can be used in a wrap-up…';
       try {
-        let image = await getUrl();
-        try {
-          await window.WrapUp.loadImage(image, { exportableOnly: true, useProxy: false });
-        } catch (error) {
-          if (!thumbnail || thumbnail === image) throw error;
-          image = thumbnail;
-          await window.WrapUp.loadImage(image, { exportableOnly: true, useProxy: false });
-        }
+        const image = await usableCover(await getUrl(), thumbnail);
+        if (!image) throw new Error('Cover unavailable');
         if (!stillOpen(request)) return;
         try {
           await saveCover(read, image, editionISBN || isbnForRead(read));
@@ -143,5 +167,5 @@
     };
   }
 
-  Object.assign(window.WrapUp, { isbnForRead, bindCoverFinder });
+  Object.assign(window.WrapUp, { isbnForRead, bindCoverFinder, findImportedCover });
 })();

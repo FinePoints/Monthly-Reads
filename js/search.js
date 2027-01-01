@@ -94,7 +94,7 @@
     });
   }
 
-  async function searchBooks(query) {
+  async function searchBooks(query, { keepAlternates = false } = {}) {
     const isbn = normalizeISBN(query);
     let search = query;
     if (isbn) {
@@ -137,7 +137,9 @@
         return true;
       });
     }
-    const primary = takeUnique([...openResults, ...googleResults(google?.items || [])]);
+    const editions = [...openResults, ...googleResults(google?.items || [])];
+    if (keepAlternates) return [...editions, ...appleResults];
+    const primary = takeUnique(editions);
     const fallback = takeUnique(appleResults).slice(0, primary.length ? 6 : 12);
     return [...primary.slice(0, 24 - fallback.length), ...fallback];
   }
@@ -230,5 +232,10 @@
   }
 
   window.WrapUp.searchMedia = searchMedia;
+  window.WrapUp.searchBookCovers = async (read, { exactISBN = false } = {}) => {
+    if (!exactISBN) return searchBooks([read.title, read.author].join(' '), { keepAlternates: true });
+    const isbn = normalizeISBN(read.isbn);
+    return isbn ? (await findExactBooks(read.isbn, isbn)).results : [];
+  };
   window.WrapUp.loadImage = loadImage;
 })();
