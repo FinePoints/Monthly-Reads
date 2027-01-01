@@ -1009,7 +1009,13 @@ body {
   }
 
   .topbar-actions {
-    gap: 6px;
+    gap: 5px;
+  }
+
+  .topbar-actions .btn:not(.btn-icon) {
+    padding: 6px 9px;
+    font-size: 12px;
+    white-space: nowrap;
   }
 
   .workspace {
@@ -1613,6 +1619,17 @@ body:has(.install-banner:not([hidden])) .app-update {
 .account-btn.is-signed-in {
   border-color: var(--accent);
   color: var(--accent-strong);
+}
+
+.library-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.library-header-actions .btn {
+  white-space: nowrap;
 }
 
 .account-mode-tabs {

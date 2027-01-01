@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="c92e7993371e316f" />
+  <meta name="monthly-reads-version" content="213c1df4cd929192" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=d4cc571170b98445" />
+  <link rel="stylesheet" href="styles.css?v=f984b346e91991b5" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -37,7 +37,7 @@
 
     <button type="button" class="btn btn-secondary" id="backToEditorBtn" hidden>← Back to Editor</button>
     <div class="topbar-actions">
-      <button type="button" id="accountBtn" class="btn btn-secondary desktop-only account-btn" aria-haspopup="dialog">Sign In</button>
+      <button type="button" id="accountBtn" class="btn btn-secondary account-btn" aria-haspopup="dialog">Sign In</button>
       <button type="button" id="topUploadTemplateBtn" class="btn btn-secondary desktop-only">Use Your Own Template</button>
       <button type="button" id="clearAllBtn" class="btn btn-ghost desktop-only">Clear Covers</button>
       <button type="button" id="saveTemplateBtn" class="btn btn-secondary desktop-only">Save Template</button>
@@ -317,7 +317,9 @@
       <div class="library-content">
         <header class="library-header">
           <h2 id="libraryHeading" tabindex="-1">Monthly Shelf</h2>
-          <details class="library-tools" id="libraryTools">
+          <div class="library-header-actions">
+            <button type="button" id="libraryAccountBtn" class="btn btn-secondary account-btn" aria-haspopup="dialog">Sign In</button>
+            <details class="library-tools" id="libraryTools">
             <summary class="btn btn-secondary">Library Tools</summary>
             <div class="library-tools-menu">
               <button type="button" class="btn btn-ghost" id="openJournalBtn">Print Journal</button>
@@ -330,6 +332,7 @@
               <input type="file" id="readingHistoryInput" accept=".csv,text/csv" hidden />
             </div>
           </details>
+          </div>
         </header>
 
         <div class="library-navigation">
@@ -622,7 +625,7 @@
   <script defer src="js/reading-import.js?v=0e881bac262e374f"></script>
   <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
-  <script defer src="js/account.js?v=8b50ae1531d4c5c2"></script>
+  <script defer src="js/account.js?v=c937ea9ffe808c6c"></script>
   <script defer src="js/library.js?v=e78fde10d2aeef26"></script>
   <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
   <script defer src="js/app.js?v=0f98c803f7484a9d"></script>

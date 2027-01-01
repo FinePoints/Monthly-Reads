@@ -91,6 +91,7 @@
 
   function updateAccountUI(statusMessage) {
     const topBtn = document.getElementById('accountBtn');
+    const libBtn = document.getElementById('libraryAccountBtn');
     const mobileBtn = document.getElementById('mobileAccountMenuBtn');
     const setupNotice = document.getElementById('accountSetupNotice');
     const signedOutView = document.getElementById('accountSignedOut');
@@ -100,10 +101,11 @@
     const authStatusEl = document.getElementById('accountAuthStatus');
 
     const configured = isConfigured();
-    if (topBtn) {
-      topBtn.textContent = currentUser ? 'Account' : 'Sign In';
-      topBtn.title = currentUser ? `Signed in as ${currentUser.email}` : 'Sign in to sync your books';
-      topBtn.classList.toggle('is-signed-in', Boolean(currentUser));
+    for (const btn of [topBtn, libBtn]) {
+      if (!btn) continue;
+      btn.textContent = currentUser ? 'Account' : 'Sign In';
+      btn.title = currentUser ? `Signed in as ${currentUser.email}` : 'Sign in to sync your books';
+      btn.classList.toggle('is-signed-in', Boolean(currentUser));
     }
     if (mobileBtn) {
       mobileBtn.textContent = currentUser ? `Account (${currentUser.email})` : 'Sign In / Create Account';
@@ -228,6 +230,7 @@
 
     const dialog = document.getElementById('accountDialog');
     const topBtn = document.getElementById('accountBtn');
+    const libBtn = document.getElementById('libraryAccountBtn');
     const mobileBtn = document.getElementById('mobileAccountMenuBtn');
     const closeBtn = document.getElementById('closeAccountBtn');
     const modeButtons = document.querySelectorAll('[data-auth-mode]');
@@ -264,6 +267,7 @@
     }
 
     if (topBtn) topBtn.addEventListener('click', openDialog);
+    if (libBtn) libBtn.addEventListener('click', openDialog);
     if (mobileBtn) mobileBtn.addEventListener('click', openDialog);
     if (closeBtn) closeBtn.addEventListener('click', () => dialog?.close());
 
