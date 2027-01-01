@@ -1825,6 +1825,58 @@ body:has(.install-banner:not([hidden])) .app-update {
   font-weight: 600;
 }
 
+.progress-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.progress-log-item {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.progress-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.progress-log-point {
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.progress-log-time {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.progress-log-note {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.progress-log-quote {
+  margin: 2px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--accent);
+  color: var(--muted);
+  font-style: italic;
+  line-height: 1.4;
+}
+
 @media print {
   @page { margin: 14mm; }
 

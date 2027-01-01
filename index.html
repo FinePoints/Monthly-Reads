@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="d1fb6abc6733eb63" />
+  <meta name="monthly-reads-version" content="4cc1b3bbcfa60db4" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=eec88bc6bd3719dd" />
+  <link rel="stylesheet" href="styles.css?v=a9c442873f2a28c0" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -643,6 +643,24 @@
           </div>
         </details>
 
+        <details class="book-meta-details" id="progressLogDetails">
+          <summary id="progressLogSummary">Progress Log &amp; Journal</summary>
+          <div class="project-form book-meta-body">
+            <div class="cw-add-row">
+              <input type="number" id="progressValueInput" min="0" max="50000" placeholder="Page or mins (e.g. 142)" />
+              <select id="progressUnitSelect" aria-label="Progress unit">
+                <option value="page">page</option>
+                <option value="minutes">audio mins</option>
+                <option value="percent">% percent</option>
+              </select>
+              <button type="button" id="addProgressLogBtn" class="btn btn-secondary btn-sm">+ Log</button>
+            </div>
+            <input type="text" id="progressNoteInput" maxlength="1000" placeholder="Optional private journal note at this point…" />
+            <input type="text" id="progressQuoteInput" maxlength="1000" placeholder="Optional quote from this page / timestamp…" />
+            <ul id="progressLogList" class="progress-log-list"></ul>
+          </div>
+        </details>
+
         <label>Review <textarea name="review" rows="2" maxlength="5000" placeholder="Your review of this book"></textarea></label>
         <label>Custom tags <input name="tags" maxlength="300" placeholder="Comma-separated (e.g. book-club, favorites, slow-burn)" /></label>
         <label>Private notes <textarea name="notes" rows="2" maxlength="5000"></textarea></label>
@@ -884,7 +902,7 @@
   <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
   <script defer src="js/account.js?v=4e3143654aa9f135"></script>
-  <script defer src="js/library.js?v=e2efc0b1263a28f1"></script>
+  <script defer src="js/library.js?v=0386749785e74809"></script>
   <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
   <script defer src="js/app.js?v=0f98c803f7484a9d"></script>
 </body>

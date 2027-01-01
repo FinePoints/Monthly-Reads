@@ -117,6 +117,24 @@
   const validPacings = ['slow', 'medium', 'fast'];
   const validWarningSeverities = ['minor', 'moderate', 'graphic'];
   const validShelfStatuses = ['to_read', 'currently_reading', 'read', 'finished', 'dnf'];
+  const validProgressUnits = ['page', 'minutes', 'percent'];
+
+  function validateProgressLog(entry, fallbackBookId = '') {
+    if (!entry || typeof entry !== 'object') return null;
+    if (!validProgressUnits.includes(entry.unit)) return null;
+    if (!inRange(entry.value, 50000)) return null;
+    if (!validTimestamp(entry.timestamp)) return null;
+    const result = {
+      id: typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim().slice(0, 80) : 'pl-' + entry.timestamp,
+      bookId: typeof entry.bookId === 'string' && entry.bookId.trim() ? entry.bookId.trim() : fallbackBookId,
+      timestamp: entry.timestamp,
+      value: entry.value,
+      unit: entry.unit,
+    };
+    if (typeof entry.note === 'string' && entry.note.trim()) result.note = entry.note.trim().slice(0, 1000);
+    if (typeof entry.quote === 'string' && entry.quote.trim()) result.quote = entry.quote.trim().slice(0, 1000);
+    return result;
+  }
 
   function normalizeShelfStatus(status) {
     if (status === 'to_read' || status === 'currently_reading' || status === 'dnf') return status;
@@ -183,6 +201,14 @@
     if (Array.isArray(read.contentWarnings)) {
       const contentWarnings = read.contentWarnings.map((cw) => validateContentWarning(cw, id)).filter(Boolean).slice(0, 50);
       if (contentWarnings.length) result.contentWarnings = contentWarnings;
+    }
+    if (Array.isArray(read.progressLogs)) {
+      const progressLogs = read.progressLogs
+        .map((pl) => validateProgressLog(pl, id))
+        .filter(Boolean)
+        .sort((a, b) => b.timestamp - a.timestamp)
+        .slice(0, 200);
+      if (progressLogs.length) result.progressLogs = progressLogs;
     }
     if (typeof read.reread === 'boolean') result.reread = read.reread;
     if (typeof read.owned === 'boolean') result.owned = read.owned;
@@ -509,6 +535,7 @@
     let editingRead;
     let pendingDetailsCover = '';
     let pendingContentWarnings = [];
+    let pendingProgressLogs = [];
     let savingReread = false;
     const detailsCoverBtn = document.getElementById('detailsCoverBtn');
     const detailsCoverInput = document.getElementById('detailsCoverInput');
@@ -519,6 +546,13 @@
     const addCwBtn = document.getElementById('addCwBtn');
     const cwList = document.getElementById('cwList');
     const cwSummary = document.getElementById('contentWarningsSummary');
+    const progressValueInput = document.getElementById('progressValueInput');
+    const progressUnitSelect = document.getElementById('progressUnitSelect');
+    const progressNoteInput = document.getElementById('progressNoteInput');
+    const progressQuoteInput = document.getElementById('progressQuoteInput');
+    const addProgressLogBtn = document.getElementById('addProgressLogBtn');
+    const progressLogList = document.getElementById('progressLogList');
+    const progressLogSummary = document.getElementById('progressLogSummary');
     const exportButton = document.getElementById('exportLibraryBtn');
     const importButton = document.getElementById('importLibraryBtn');
     const importInput = document.getElementById('importLibraryInput');
@@ -810,6 +844,103 @@
       return read.contentWarnings.filter((cw) => avoid.has(cw.label.toLowerCase()));
     }
 
+    function formatProgressPoint(entry, edition) {
+      if (entry.unit === 'percent') return `${entry.value}%`;
+      if (entry.unit === 'minutes') {
+        const hrs = Math.floor(entry.value / 60);
+        const mins = entry.value % 60;
+        const base = hrs ? `${hrs}h ${mins}m` : `${mins}m`;
+        if (edition?.totalAudioMinutes) {
+          const pct = Math.min(100, Math.round((entry.value / edition.totalAudioMinutes) * 100));
+          return `${base} (${pct}%)`;
+        }
+        return base;
+      }
+      const base = `p. ${entry.value}`;
+      if (edition?.totalPages) {
+        const pct = Math.min(100, Math.round((entry.value / edition.totalPages) * 100));
+        return `${base} (${pct}%)`;
+      }
+      return base;
+    }
+
+    function renderProgressLogs() {
+      if (progressLogSummary) {
+        progressLogSummary.textContent = pendingProgressLogs.length
+          ? `Progress Log & Journal (${pendingProgressLogs.length})`
+          : 'Progress Log & Journal';
+      }
+      if (!progressLogList) return;
+      const activeEd = editingRead?.edition || {
+        totalPages: Number(detailsForm.elements.totalPages?.value) || 0,
+        totalAudioMinutes: Number(detailsForm.elements.totalAudioMinutes?.value) || 0,
+      };
+      progressLogList.replaceChildren(...pendingProgressLogs.map((entry, idx) => {
+        const li = document.createElement('li');
+        li.className = 'progress-log-item';
+        const head = document.createElement('div');
+        head.className = 'progress-log-head';
+        const point = document.createElement('span');
+        point.className = 'progress-log-point';
+        point.textContent = formatProgressPoint(entry, activeEd);
+        const right = document.createElement('div');
+        right.className = 'cw-item-actions';
+        const time = document.createElement('span');
+        time.className = 'progress-log-time';
+        time.textContent = new Date(entry.timestamp).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-ghost btn-sm';
+        delBtn.textContent = '×';
+        delBtn.setAttribute('aria-label', 'Remove progress entry');
+        delBtn.addEventListener('click', () => {
+          pendingProgressLogs.splice(idx, 1);
+          renderProgressLogs();
+        });
+        right.append(time, delBtn);
+        head.append(point, right);
+        li.append(head);
+
+        if (entry.note) {
+          const note = document.createElement('p');
+          note.className = 'progress-log-note';
+          note.textContent = entry.note;
+          li.append(note);
+        }
+        if (entry.quote) {
+          const quote = document.createElement('blockquote');
+          quote.className = 'progress-log-quote';
+          quote.textContent = `“${entry.quote.replace(/^[“"]|[”"]$/g, '')}”`;
+          li.append(quote);
+        }
+        return li;
+      }));
+    }
+
+    function addProgressLogFromInputs() {
+      const rawVal = progressValueInput?.value;
+      if (rawVal === '' || rawVal == null) return;
+      const value = Math.max(0, Math.min(50000, Math.round(Number(rawVal))));
+      if (!Number.isFinite(value)) return;
+      const unit = validProgressUnits.includes(progressUnitSelect?.value) ? progressUnitSelect.value : 'page';
+      const note = (progressNoteInput?.value || '').trim().slice(0, 1000);
+      const quote = (progressQuoteInput?.value || '').trim().slice(0, 1000);
+      const now = Date.now();
+      pendingProgressLogs.unshift({
+        id: 'pl-' + now + '-' + Math.random().toString(36).slice(2, 6),
+        bookId: editingRead?.id || '',
+        timestamp: now,
+        value,
+        unit,
+        ...(note ? { note } : {}),
+        ...(quote ? { quote } : {}),
+      });
+      if (progressValueInput) progressValueInput.value = '';
+      if (progressNoteInput) progressNoteInput.value = '';
+      if (progressQuoteInput) progressQuoteInput.value = '';
+      renderProgressLogs();
+    }
+
     function openReadDetails(read, defaultStatus = 'read') {
       editingRead = read;
       pendingDetailsCover = '';
@@ -858,9 +989,17 @@
       if (metaDetails) metaDetails.open = false;
       const cwDetails = document.getElementById('contentWarningsDetails');
       if (cwDetails) cwDetails.open = false;
+      const plDetails = document.getElementById('progressLogDetails');
+      if (plDetails) plDetails.open = false;
       pendingContentWarnings = (read?.contentWarnings || []).map((cw) => ({ ...cw }));
+      pendingProgressLogs = (read?.progressLogs || []).map((pl) => ({ ...pl }));
       if (cwLabelInput) cwLabelInput.value = '';
+      if (progressValueInput) progressValueInput.value = '';
+      if (progressNoteInput) progressNoteInput.value = '';
+      if (progressQuoteInput) progressQuoteInput.value = '';
+      if (progressUnitSelect) progressUnitSelect.value = ed?.format === 'audiobook' ? 'minutes' : 'page';
       renderContentWarnings();
+      renderProgressLogs();
       syncEditionFormatFields();
 
       detailsStatus.textContent = '';
@@ -991,6 +1130,12 @@
           tagLine.textContent = read.tags.slice(0, 4).map((t) => `#${t}`).join(' ');
           card.append(tagLine);
         }
+        if (read.progressLogs?.length) {
+          const latest = read.progressLogs[0];
+          const progLine = document.createElement('p');
+          progLine.textContent = `Progress: ${formatProgressPoint(latest, read.edition)}`;
+          card.append(progLine);
+        }
         const edSummary = formatEditionSummary(read);
         if (edSummary) {
           const edLine = document.createElement('p');
@@ -1094,6 +1239,7 @@
         reader.readAsDataURL(file);
       });
     }
+    if (addProgressLogBtn) addProgressLogBtn.addEventListener('click', addProgressLogFromInputs);
     if (addCwBtn) addCwBtn.addEventListener('click', addContentWarningFromInputs);
     if (cwLabelInput) {
       cwLabelInput.addEventListener('keydown', (e) => {
@@ -1199,6 +1345,7 @@
           if (!readId) {
             const newId = hex(crypto.getRandomValues(new Uint8Array(32)));
             const contentWarnings = pendingContentWarnings.map((cw) => ({ ...cw, bookId: newId }));
+            const progressLogs = pendingProgressLogs.map((pl) => ({ ...pl, bookId: newId }));
             savedRecord = {
               id: newId,
               image: '',
@@ -1208,6 +1355,7 @@
               updatedAt: now,
               ...fields,
               ...(contentWarnings.length ? { contentWarnings } : {}),
+              ...(progressLogs.length ? { progressLogs } : {}),
             };
             store.add(savedRecord);
             return;
@@ -1216,10 +1364,12 @@
           request.onsuccess = () => {
             if (request.result) {
               const contentWarnings = pendingContentWarnings.map((cw) => ({ ...cw, bookId: readId }));
+              const progressLogs = pendingProgressLogs.map((pl) => ({ ...pl, bookId: readId }));
               savedRecord = {
                 ...request.result,
                 ...fields,
                 contentWarnings,
+                progressLogs,
                 updatedAt: now,
               };
               store.put(savedRecord);
