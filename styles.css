@@ -1060,6 +1060,10 @@ body {
     transition: flex-basis 0.22s ease;
   }
 
+  .workspace:has(#canvasWrapper:not([hidden])):not(.sheet-expanded) .sidebar {
+    flex-basis: 39%;
+  }
+
   .workspace.sheet-expanded .sidebar {
     flex: 1 1 74%;
   }
