@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="a18badae1293c587" />
+  <meta name="monthly-reads-version" content="2875be8476db4697" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -341,7 +341,7 @@
             <button type="button" class="tab-btn" data-library-view="wrapups" aria-controls="libraryWrapups" aria-pressed="false">Wrap-Ups</button>
             <button type="button" class="tab-btn" data-library-view="series" aria-controls="librarySeries" aria-pressed="false">Series</button>
             <button type="button" class="tab-btn" data-library-view="missing" aria-controls="libraryMissingCovers" aria-pressed="false">Missing Covers</button>
-            <button type="button" class="tab-btn" data-library-view="community" aria-controls="libraryCommunity" aria-pressed="false">Community</button>
+            <button type="button" class="tab-btn" data-library-view="community" aria-controls="libraryCommunity" aria-pressed="false" hidden>Community</button>
           </nav>
           <label class="library-search library-month" id="libraryMonthFilter">
             <span class="visually-hidden">Shelf month</span>
@@ -682,7 +682,7 @@
               <button type="button" id="addCwBtn" class="btn btn-secondary btn-sm">+ Add</button>
             </div>
             <ul id="cwList" class="cw-list"></ul>
-            <details id="sharedWarnings" class="book-meta-details">
+            <details id="sharedWarnings" class="book-meta-details" hidden>
               <summary>Community Warnings</summary>
               <div class="project-form book-meta-body">
                 <p class="muted-hint">Signed-in readers can share warning labels and vote once per warning. Use the label and severity above to share a warning.</p>
@@ -996,7 +996,7 @@
   <script defer src="js/account.js?v=e076012a0ed8e8d8"></script>
   <script defer src="js/shared-groups.js?v=b8288a69425749d8"></script>
   <script defer src="js/community.js?v=98fbf2b61ca4c87d"></script>
-  <script defer src="js/library.js?v=6aa4948ebf54d495"></script>
+  <script defer src="js/library.js?v=82acbc89b611cecd"></script>
   <script defer src="js/projects.js?v=19974c396aec2343"></script>
   <script defer src="js/app.js?v=a018d6a4c1788810"></script>
 </body>

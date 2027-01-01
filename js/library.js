@@ -788,7 +788,7 @@
     const resultsStatus = document.getElementById('libraryResultsStatus');
     const tools = document.getElementById('libraryTools');
     const filters = document.getElementById('libraryFilters');
-    const libraryNav = [...document.querySelectorAll('[data-library-view]')];
+    const libraryNav = [...document.querySelectorAll('[data-library-view]:not([hidden])')];
     const monthFilter = document.getElementById('libraryMonthFilter');
     const missingList = document.getElementById('missingCoverList');
     const missingStatus = document.getElementById('missingCoverStatus');
@@ -859,7 +859,7 @@
         button.setAttribute('aria-pressed', String(active));
         document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
       }
-      monthFilter.hidden = view === 'series' || view === 'missing' || view === 'community';
+      monthFilter.hidden = view === 'series' || view === 'missing';
       if (view === 'missing') renderMissingCovers();
       filters.open = false;
     }
@@ -2280,7 +2280,9 @@
     });
 
     window.WrapUp.account?.bind({ mergeCloudReads, refreshShelf });
-    window.WrapUp.bindCommunity?.();
+    if (libraryNav.some((button) => button.dataset.libraryView === 'community')) {
+      window.WrapUp.bindCommunity?.();
+    }
 
     return async function saveDownloadedWrapUp({ dataUrl, items, ...details }) {
       const uid = window.WrapUp.account?.getUser()?.uid;
