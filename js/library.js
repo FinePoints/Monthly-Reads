@@ -116,6 +116,12 @@
   const validEditionFormats = ['print', 'digital', 'audiobook'];
   const validPacings = ['slow', 'medium', 'fast'];
   const validWarningSeverities = ['minor', 'moderate', 'graphic'];
+  const validShelfStatuses = ['to_read', 'currently_reading', 'read', 'finished', 'dnf'];
+
+  function normalizeShelfStatus(status) {
+    if (status === 'to_read' || status === 'currently_reading' || status === 'dnf') return status;
+    return 'read';
+  }
 
   function validateContentWarning(cw, fallbackBookId = '') {
     if (!cw || typeof cw !== 'object') return null;
@@ -143,22 +149,25 @@
       || !Number.isFinite(read.rating) || read.rating < 0 || read.rating > 5
       || !inRange(read.spice, 5) || !validTimestamp(read.savedAt)
       || (read.finishedOn && !validDate(read.finishedOn))
+      || (read.startedOn && !validDate(read.startedOn))
       || (read.rereadDates !== undefined && (!Array.isArray(read.rereadDates) || !read.rereadDates.every(validDate)))) {
       throw new Error('Invalid read');
     }
     const { id, image, title, rating, spice, savedAt } = read;
     const result = { id, image, title, rating, spice, savedAt };
-    for (const key of ['author', 'series', 'notes', 'finishedOn', 'dnfReason', 'description']) {
+    for (const key of ['author', 'series', 'notes', 'finishedOn', 'startedOn', 'dnfReason', 'description', 'review', 'userId', 'editionId']) {
       if (typeof read[key] === 'string') result[key] = read[key];
     }
-    for (const key of ['seriesNumber', 'seriesTotal']) {
-      if (inRange(read[key], 999)) result[key] = read[key];
+    for (const key of ['seriesNumber', 'seriesTotal', 'upNextRank']) {
+      if (inRange(read[key], 999) && read[key] > 0) result[key] = read[key];
     }
+    if (inRange(read.dnfStopValue, 20000) && read.dnfStopValue > 0) result.dnfStopValue = read.dnfStopValue;
+    if (read.dnfStopUnit === 'page' || read.dnfStopUnit === 'percent') result.dnfStopUnit = read.dnfStopUnit;
     if (Array.isArray(read.authors)) {
       const authors = read.authors.filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim()).slice(0, 20);
       if (authors.length) result.authors = authors;
     }
-    for (const key of ['genres', 'moods']) {
+    for (const key of ['genres', 'moods', 'tags']) {
       if (Array.isArray(read[key])) {
         const list = [...new Set(read[key].filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim()))].slice(0, 30);
         if (list.length) result[key] = list;
@@ -176,8 +185,9 @@
       if (contentWarnings.length) result.contentWarnings = contentWarnings;
     }
     if (typeof read.reread === 'boolean') result.reread = read.reread;
+    if (typeof read.owned === 'boolean') result.owned = read.owned;
     if (read.rereadDates?.length) result.rereadDates = uniqueDates(read.rereadDates);
-    if (read.readingStatus === 'dnf' || read.readingStatus === 'finished') result.readingStatus = read.readingStatus;
+    if (validShelfStatuses.includes(read.readingStatus)) result.readingStatus = read.readingStatus;
     if (typeof read.dateUnknown === 'boolean') result.dateUnknown = read.dateUnknown;
     if (typeof read.isbn === 'string' && /^(?:\d{13}|\d{9}[\dX])$/i.test(read.isbn)) result.isbn = read.isbn;
     if (typeof read.coverConfirmed === 'boolean') result.coverConfirmed = read.coverConfirmed;
@@ -424,7 +434,7 @@
   }
 
   function isFinished(read) {
-    return read.readingStatus !== 'dnf';
+    return normalizeShelfStatus(read.readingStatus) === 'read';
   }
 
   function renderSeries(reads) {
@@ -615,8 +625,12 @@
     let reads = [];
 
     function syncReadStatus() {
-      const dnf = detailsForm.elements.readingStatus.value === 'dnf';
-      document.getElementById('dnfReasonLabel').hidden = !dnf;
+      const val = detailsForm.elements.readingStatus.value;
+      const dnf = val === 'dnf';
+      const dnfGroup = document.getElementById('dnfFieldsGroup');
+      if (dnfGroup) dnfGroup.hidden = !dnf;
+      const upNextLabel = document.getElementById('upNextRankLabel');
+      if (upNextLabel) upNextLabel.hidden = val !== 'to_read';
       document.getElementById('readDateLabel').textContent = dnf ? 'Date stopped' : 'Date finished';
     }
 
@@ -796,7 +810,7 @@
       return read.contentWarnings.filter((cw) => avoid.has(cw.label.toLowerCase()));
     }
 
-    function openReadDetails(read, defaultStatus = 'finished') {
+    function openReadDetails(read, defaultStatus = 'read') {
       editingRead = read;
       pendingDetailsCover = '';
       detailsForm.reset();
@@ -808,14 +822,22 @@
       if (saveReadDetailsBtn) {
         saveReadDetailsBtn.textContent = read ? 'Save Details' : 'Add to Library';
       }
-      for (const field of ['title', 'author', 'series', 'seriesNumber', 'seriesTotal', 'notes', 'dnfReason', 'description']) {
+      for (const field of ['title', 'author', 'series', 'seriesNumber', 'seriesTotal', 'notes', 'dnfReason', 'description', 'review', 'upNextRank', 'dnfStopValue']) {
         if (detailsForm.elements[field]) detailsForm.elements[field].value = read?.[field] || '';
       }
+      if (detailsForm.elements.dnfStopUnit) detailsForm.elements.dnfStopUnit.value = read?.dnfStopUnit || 'percent';
+      if (detailsForm.elements.tags) detailsForm.elements.tags.value = (read?.tags || []).join(', ');
       detailsForm.elements.rating.value = String(read?.rating || 0);
       detailsForm.elements.spice.value = String(read?.spice || 0);
-      detailsForm.elements.readingStatus.value = read ? (isFinished(read) ? 'finished' : 'dnf') : defaultStatus;
-      detailsForm.elements.finishedOn.value = read?.finishedOn || (read?.dateUnknown ? '' : window.WrapUp.localDay(read?.savedAt));
+      const statusVal = read ? normalizeShelfStatus(read.readingStatus) : normalizeShelfStatus(defaultStatus);
+      detailsForm.elements.readingStatus.value = statusVal;
+      if (detailsForm.elements.startedOn) detailsForm.elements.startedOn.value = read?.startedOn || '';
+      detailsForm.elements.finishedOn.value = read?.finishedOn
+        || (read?.dateUnknown || statusVal === 'to_read' || statusVal === 'currently_reading'
+          ? ''
+          : window.WrapUp.localDay(read?.savedAt));
       detailsForm.elements.reread.checked = Boolean(read?.reread);
+      if (detailsForm.elements.owned) detailsForm.elements.owned.checked = Boolean(read?.owned);
 
       // Edition, pacing, genres, and moods
       const ed = read?.edition || read?.editions?.[0] || null;
@@ -860,15 +882,36 @@
       const query = search.value.trim().toLowerCase();
       const month = monthPicker.value;
       const visible = reads.filter((read) => {
+        const statusKey = normalizeShelfStatus(read.readingStatus);
         const hasReread = read.rereadDates?.some((date) => !month || date.startsWith(month + '-'));
-        if (readStatus.value === 'reread' ? !hasReread : month && readMonth(read) !== month && !hasReread) return false;
-        if (readStatus.value === 'finished' && !isFinished(read) && !hasReread) return false;
-        if (readStatus.value === 'dnf' && (isFinished(read) || (month && readMonth(read) !== month))) return false;
+        const filter = readStatus.value;
+        if (filter === 'reread') {
+          if (!hasReread) return false;
+        } else if (filter === 'finished') {
+          if (!isFinished(read) && !hasReread) return false;
+          if (month && readMonth(read) !== month && !hasReread) return false;
+        } else if (filter === 'currently_reading') {
+          if (statusKey !== 'currently_reading') return false;
+        } else if (filter === 'to_read') {
+          if (statusKey !== 'to_read') return false;
+        } else if (filter === 'up_next') {
+          if (statusKey !== 'to_read' || !read.upNextRank) return false;
+        } else if (filter === 'owned') {
+          if (!read.owned) return false;
+        } else if (filter === 'dnf') {
+          if (statusKey !== 'dnf') return false;
+          if (month && readMonth(read) !== month) return false;
+        } else if (month && readMonth(read) !== month && !hasReread) {
+          return false;
+        }
         return (starsFilter.value === '' || Number(read.rating || 0) === Number(starsFilter.value))
           && (spiceFilter.value === '' || Number(read.spice || 0) === Number(spiceFilter.value))
-          && [read.title, read.author, read.series, ...(read.genres || []), ...(read.moods || [])]
+          && [read.title, read.author, read.series, read.review, ...(read.genres || []), ...(read.moods || []), ...(read.tags || [])]
             .some((field) => field?.toLowerCase().includes(query));
       });
+      if (readStatus.value === 'up_next') {
+        visible.sort((a, b) => (a.upNextRank || 999) - (b.upNextRank || 999));
+      }
       const filterCount = Number(readStatus.value !== 'finished') + Number(starsFilter.value !== '') + Number(spiceFilter.value !== '');
       filters.querySelector('summary').textContent = filterCount ? `Filters (${filterCount})` : 'Filters';
       const syncLabel = window.WrapUp.account?.getUser() ? 'Synced to account' : 'Saved on this device';
@@ -921,7 +964,19 @@
         details.setAttribute('aria-label', `Book details for ${read.title}`);
         details.addEventListener('click', () => openReadDetails(read));
 
-        const badges = isFinished(read) ? [] : ['Did Not Finish'];
+        const statusKey = normalizeShelfStatus(read.readingStatus);
+        const badges = [];
+        if (statusKey === 'to_read') {
+          badges.push(read.upNextRank ? `Up Next #${read.upNextRank}` : 'Want to Read');
+        } else if (statusKey === 'currently_reading') {
+          badges.push('Currently Reading');
+        } else if (statusKey === 'dnf') {
+          const stopTxt = read.dnfStopValue
+            ? (read.dnfStopUnit === 'page' ? ` at p. ${read.dnfStopValue}` : ` at ${read.dnfStopValue}%`)
+            : '';
+          badges.push(`DNF${stopTxt}`);
+        }
+        if (read.owned) badges.push('Owned');
         const rereads = read.rereadDates?.filter((date) => !month || date.startsWith(month + '-')).length || 0;
         if (rereads) badges.push(`${rereads} ${rereads === 1 ? 'reread' : 'rereads'}`);
         if (read.rating) badges.push(`★ ${read.rating}/5`);
@@ -930,6 +985,11 @@
           const ratings = document.createElement('p');
           ratings.textContent = badges.join(' · ');
           card.append(ratings);
+        }
+        if (read.tags?.length) {
+          const tagLine = document.createElement('p');
+          tagLine.textContent = read.tags.slice(0, 4).map((t) => `#${t}`).join(' ');
+          card.append(tagLine);
         }
         const edSummary = formatEditionSummary(read);
         if (edSummary) {
@@ -1019,7 +1079,7 @@
     });
     search.addEventListener('input', render);
     for (const control of [readStatus, starsFilter, spiceFilter]) control.addEventListener('change', render);
-    document.getElementById('addBookBtn').addEventListener('click', () => openReadDetails(null, 'finished'));
+    document.getElementById('addBookBtn').addEventListener('click', () => openReadDetails(null, 'read'));
     document.getElementById('addDnfBtn').addEventListener('click', () => openReadDetails(null, 'dnf'));
     if (detailsCoverBtn && detailsCoverInput) {
       detailsCoverBtn.addEventListener('click', () => detailsCoverInput.click());
@@ -1062,17 +1122,39 @@
         detailsStatus.textContent = 'Enter a title.';
         return;
       }
-      const rating = Math.max(0, Math.min(5, Number(form.get('rating')) || 0));
+      const rating = Math.max(0, Math.min(5, Math.round((Number(form.get('rating')) || 0) * 4) / 4));
       const spice = Math.max(0, Math.min(5, Math.round(Number(form.get('spice')) || 0)));
-      const fields = { title, rating, spice, reread: form.has('reread'), readingStatus: form.get('readingStatus') };
-      fields.dnfReason = String(form.get('dnfReason')).trim();
-      for (const key of ['author', 'finishedOn', 'series', 'notes', 'description']) {
+      const readingStatus = normalizeShelfStatus(String(form.get('readingStatus') || 'read'));
+      const fields = {
+        title,
+        rating,
+        spice,
+        reread: form.has('reread'),
+        owned: form.has('owned'),
+        readingStatus,
+      };
+      const uid = window.WrapUp.account?.getUser?.()?.uid;
+      if (uid) fields.userId = uid;
+      fields.dnfReason = String(form.get('dnfReason') || '').trim();
+      for (const key of ['author', 'startedOn', 'finishedOn', 'series', 'notes', 'description', 'review']) {
         fields[key] = String(form.get(key) || '').trim();
       }
       const authors = fields.author ? fields.author.split(',').map((a) => a.trim()).filter(Boolean) : [];
       if (authors.length) fields.authors = authors;
+      fields.tags = [...new Set(
+        String(form.get('tags') || '').split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean)
+      )].slice(0, 30);
       fields.dateUnknown = !fields.finishedOn;
-      for (const key of ['seriesNumber', 'seriesTotal']) fields[key] = Number(form.get(key)) || 0;
+      for (const key of ['seriesNumber', 'seriesTotal', 'upNextRank']) {
+        fields[key] = Math.max(0, Math.min(999, Math.round(Number(form.get(key)) || 0)));
+      }
+      if (readingStatus === 'dnf') {
+        const stopVal = Math.max(0, Math.min(20000, Math.round(Number(form.get('dnfStopValue')) || 0)));
+        fields.dnfStopValue = stopVal;
+        fields.dnfStopUnit = form.get('dnfStopUnit') === 'page' ? 'page' : 'percent';
+      } else {
+        fields.dnfStopValue = 0;
+      }
       if (fields.seriesTotal && fields.seriesNumber > fields.seriesTotal) {
         detailsStatus.textContent = 'Book number is higher than the series total.';
         return;
@@ -1096,13 +1178,16 @@
       if (validEditionFormats.includes(fmt)) {
         const totalPages = Math.max(0, Math.min(20000, Math.round(Number(form.get('totalPages')) || 0)));
         const totalAudioMinutes = Math.max(0, Math.min(50000, Math.round(Number(form.get('totalAudioMinutes')) || 0)));
+        const editionId = fields.isbn ? `${fmt}-${fields.isbn}` : fmt;
         const activeEdition = {
+          id: editionId,
           format: fmt,
           ...(fields.isbn ? { isbn: fields.isbn } : {}),
           ...((fields.image || editingRead?.image) ? { coverImage: fields.image || editingRead.image } : {}),
           ...(fmt !== 'audiobook' && totalPages ? { totalPages } : {}),
           ...(fmt === 'audiobook' && totalAudioMinutes ? { totalAudioMinutes } : {}),
         };
+        fields.editionId = editionId;
         fields.edition = activeEdition;
         const existingEditions = (editingRead?.editions || []).filter((e) => e && e.format !== fmt);
         fields.editions = [activeEdition, ...existingEditions];
@@ -1143,7 +1228,7 @@
         });
         if (savedRecord) window.WrapUp.account?.syncRead(savedRecord);
         detailsDialog.close();
-        readStatus.value = fields.readingStatus;
+        readStatus.value = fields.readingStatus === 'read' ? 'finished' : fields.readingStatus;
         if (fields.finishedOn && monthPicker.value !== fields.finishedOn.slice(0, 7)) monthPicker.value = '';
         if (!readId) {
           search.value = '';
