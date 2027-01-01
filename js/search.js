@@ -231,6 +231,91 @@
     return { img: await requestImage(url, false), tainted: true };
   }
 
+  const GENRE_MATCHERS = [
+    ['Dark Romance', /\bdark romance\b/i],
+    ['Romantasy', /\bromantasy\b|\bromantic fantasy\b/i],
+    ['Sports Romance', /\bsports?\b.*\bromance\b|\bhockey\b|\bfootball\b/i],
+    ['Paranormal', /\bparanormal\b|\bvampire\b|\bshifter\b|\bwerewolf\b/i],
+    ['Historical', /\bhistorical\b|\bregency\b/i],
+    ['Contemporary', /\bcontemporary\b|\bmodern romance\b|\bchick lit\b/i],
+    ['Thriller', /\bthriller\b|\bsuspense\b/i],
+    ['Mystery', /\bmystery\b|\bdetective\b|\bcrime\b/i],
+    ['Sci-Fi', /\bsci-?fi\b|\bscience fiction\b|\bdystopia/i],
+    ['Fantasy', /\bfantasy\b|\bmagic\b|\bdragon/i],
+    ['Cozy', /\bcozy\b/i],
+  ];
+
+  function mapSubjectsToGenres(rawList) {
+    const joined = (rawList || []).join(' | ');
+    if (!joined) return [];
+    const matched = [];
+    for (const [genre, regex] of GENRE_MATCHERS) {
+      if (regex.test(joined)) matched.push(genre);
+    }
+    return matched;
+  }
+
+  function stripHtml(text) {
+    if (typeof text !== 'string') return '';
+    return text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  async function lookupBookByISBN(rawValue) {
+    const isbn = normalizeISBN(rawValue);
+    if (!isbn) {
+      throw new Error('INVALID_ISBN');
+    }
+    const raw = String(rawValue || '').replace(/^isbn(?:-1[03])?[:\s]*/i, '').replace(/[\s-]/g, '').toUpperCase();
+    const codes = [...new Set([raw, isbn])];
+    const keys = codes.map((code) => 'ISBN:' + code);
+
+    const [openLibrary, google] = await Promise.all([
+      fetchBookData('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=' + encodeURIComponent(keys.join(','))),
+      fetchBookData('https://www.googleapis.com/books/v1/volumes?maxResults=5&q=' + encodeURIComponent('isbn:' + isbn)),
+    ]);
+
+    const catalog = keys.map((key) => openLibrary?.[key]).find(Boolean) || null;
+    const googleItems = google?.items || [];
+    const exactGoogle = googleItems.find(({ volumeInfo }) =>
+      volumeInfo?.industryIdentifiers?.some(({ identifier }) => normalizeISBN(identifier) === isbn)
+    ) || googleItems[0] || null;
+    const info = exactGoogle?.volumeInfo || null;
+
+    if (!catalog && !info) return null;
+
+    const title = info?.title || catalog?.title || '';
+    const authors = (info?.authors?.length ? info.authors : (catalog?.authors || []).map((a) => a.name).filter(Boolean));
+    const description = stripHtml(
+      info?.description
+      || (typeof catalog?.notes === 'string' ? catalog.notes : catalog?.notes?.value)
+      || catalog?.excerpts?.[0]?.text
+      || ''
+    ).slice(0, 5000);
+    const totalPages = Number(info?.pageCount || catalog?.number_of_pages || 0) || 0;
+    const rawSubjects = [
+      ...(info?.categories || []),
+      ...((catalog?.subjects || []).map((s) => (typeof s === 'string' ? s : s.name)).filter(Boolean)),
+    ];
+    const genres = mapSubjectsToGenres(rawSubjects);
+
+    const googleThumb = httpsCover(info?.imageLinks?.thumbnail || info?.imageLinks?.smallThumbnail).replace(/&edge=curl/gi, '');
+    const googleCover = googleThumb ? googleThumb.replace(/zoom=\d/i, 'zoom=2') : '';
+    const olCover = httpsCover(catalog?.cover?.large || catalog?.cover?.medium || catalog?.cover?.small);
+    const cover = googleCover || olCover || '';
+
+    return {
+      isbn,
+      title,
+      authors,
+      author: authors.join(', '),
+      description,
+      totalPages,
+      format: 'print',
+      genres,
+      cover,
+    };
+  }
+
   window.WrapUp.searchMedia = searchMedia;
   window.WrapUp.searchBookCovers = async (read, { exactISBN = false } = {}) => {
     if (!exactISBN) return searchBooks([read.title, read.author].join(' '), { keepAlternates: true });
@@ -238,4 +323,5 @@
     return isbn ? (await findExactBooks(read.isbn, isbn)).results : [];
   };
   window.WrapUp.loadImage = loadImage;
+  window.WrapUp.lookupBookByISBN = lookupBookByISBN;
 })();

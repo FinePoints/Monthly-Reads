@@ -1726,6 +1726,20 @@ body:has(.install-banner:not([hidden])) .app-update {
   gap: 6px;
 }
 
+.isbn-lookup-box {
+  background: rgba(212, 165, 179, 0.06);
+  border: 1px solid rgba(212, 165, 179, 0.25);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.isbn-lookup-box .search-bar {
+  margin-bottom: 0;
+}
+
 .book-meta-details {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border);

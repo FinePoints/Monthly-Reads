@@ -553,6 +553,9 @@
     const addProgressLogBtn = document.getElementById('addProgressLogBtn');
     const progressLogList = document.getElementById('progressLogList');
     const progressLogSummary = document.getElementById('progressLogSummary');
+    const detailsIsbnLookup = document.getElementById('detailsIsbnLookup');
+    const lookupIsbnBtn = document.getElementById('lookupIsbnBtn');
+    const detailsIsbnStatus = document.getElementById('detailsIsbnStatus');
 
     // Yearly Goals & Opt-in Daily Reading Streak
     const GOALS_STORAGE_KEY = 'monthly_reads_goals_streak_v1';
@@ -1124,6 +1127,8 @@
       detailsForm.reset();
       if (detailsCoverInput) detailsCoverInput.value = '';
       if (detailsCoverName) detailsCoverName.textContent = read?.image ? 'Current cover kept' : '';
+      if (detailsIsbnLookup) detailsIsbnLookup.value = read?.isbn || read?.edition?.isbn || '';
+      if (detailsIsbnStatus) detailsIsbnStatus.textContent = '';
       document.getElementById('readDetailsHeading').textContent = read
         ? 'Book Details'
         : defaultStatus === 'dnf' ? 'Log Did Not Finish' : 'Add Book';
@@ -1417,6 +1422,73 @@
         reader.readAsDataURL(file);
       });
     }
+    async function runDetailsIsbnLookup() {
+      const raw = (detailsIsbnLookup?.value || '').trim();
+      if (!raw) {
+        if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Enter an ISBN-10 or ISBN-13 to look up.';
+        return;
+      }
+      if (lookupIsbnBtn) lookupIsbnBtn.disabled = true;
+      if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Looking up book details…';
+      try {
+        const book = await window.WrapUp.lookupBookByISBN(raw);
+        if (!book) {
+          if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'No book found for that ISBN. You can enter details manually.';
+          return;
+        }
+        if (book.title) detailsForm.elements.title.value = book.title;
+        if (book.author) detailsForm.elements.author.value = book.author;
+        if (book.description && detailsForm.elements.description) detailsForm.elements.description.value = book.description;
+        if (detailsForm.elements.isbn) detailsForm.elements.isbn.value = book.isbn;
+        if (detailsIsbnLookup) detailsIsbnLookup.value = book.isbn;
+        if (book.totalPages && detailsForm.elements.totalPages) {
+          detailsForm.elements.totalPages.value = String(book.totalPages);
+          if (detailsForm.elements.editionFormat && !detailsForm.elements.editionFormat.value) {
+            detailsForm.elements.editionFormat.value = book.format || 'print';
+            syncEditionFormatFields();
+          }
+        }
+        if (book.genres?.length) {
+          const matched = new Set(book.genres);
+          detailsForm.querySelectorAll('[data-book-chip-group="genres"] [data-book-chip]').forEach((btn) => {
+            if (matched.has(btn.dataset.bookChip)) {
+              btn.classList.add('active');
+              btn.setAttribute('aria-pressed', 'true');
+            }
+          });
+        }
+        if (book.cover) {
+          pendingDetailsCover = book.cover;
+          if (detailsCoverName) detailsCoverName.textContent = 'Cover found from ISBN';
+        }
+        const metaDetails = document.getElementById('bookMetaDetails');
+        if (metaDetails && (book.description || book.totalPages || book.genres?.length)) metaDetails.open = true;
+        if (detailsIsbnStatus) {
+          detailsIsbnStatus.textContent = `Loaded “${book.title || book.isbn}”`
+            + (book.author ? ` by ${book.author}` : '')
+            + (book.totalPages ? ` · ${book.totalPages} pp` : '') + '.';
+        }
+      } catch (err) {
+        if (detailsIsbnStatus) {
+          detailsIsbnStatus.textContent = err?.message === 'INVALID_ISBN'
+            ? 'Please enter a valid 10- or 13-digit ISBN.'
+            : 'Could not reach book lookup services right now.';
+        }
+      } finally {
+        if (lookupIsbnBtn) lookupIsbnBtn.disabled = false;
+      }
+    }
+
+    if (lookupIsbnBtn) lookupIsbnBtn.addEventListener('click', runDetailsIsbnLookup);
+    if (detailsIsbnLookup) {
+      detailsIsbnLookup.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          runDetailsIsbnLookup();
+        }
+      });
+    }
+
     if (addProgressLogBtn) {
       addProgressLogBtn.addEventListener('click', () => {
         addProgressLogFromInputs();
