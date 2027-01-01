@@ -670,8 +670,8 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: rgba(41, 21, 31, 0.85);
-  border: 1px solid var(--border);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   padding: 8px 14px;
   margin-bottom: 12px;
@@ -732,9 +732,11 @@ body {
   align-items: center;
   gap: 24px;
   padding: clamp(28px, 4vw, 56px);
-  border: 1px solid rgba(255, 166, 188, 0.23);
-  border-radius: 24px;
-  background: radial-gradient(ellipse at 87% 45%, #65172f, transparent 68%), #270d18;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  outline: 1px solid var(--border);
+  outline-offset: -6px;
+  background: radial-gradient(ellipse at 87% 45%, #65172f, transparent 72%), var(--panel);
   box-shadow: 0 24px 70px rgba(18, 5, 13, 0.42);
   transition: border-color 0.15s;
 }
@@ -750,7 +752,7 @@ body {
 }
 
 .empty-template-state em {
-  color: #ff7698;
+  color: var(--accent);
 }
 
 .empty-template-state p {
@@ -907,8 +909,8 @@ body {
 }
 
 .custom-template-card {
-  background: rgba(255, 166, 188, 0.06);
-  border: 1px solid rgba(255, 166, 188, 0.25);
+  background: linear-gradient(158deg, var(--panel-2), var(--panel) 72%);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   padding: 10px 12px;
 }
@@ -1490,6 +1492,16 @@ body:has(.install-banner:not([hidden])) .app-update {
   border-radius: 16px;
   color: var(--text);
   background: var(--panel);
+}
+
+.app-dialog[open] {
+  box-shadow: 0 18px 64px #11070ca6;
+}
+
+.app-dialog .library-heading {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-strong);
+  font: 600 clamp(23px, 4vw, 30px) / 1.15 var(--display-font);
 }
 
 .app-dialog::backdrop {
@@ -2950,3 +2962,115 @@ body:has(.install-banner:not([hidden])) .app-update {
 #saveReadDetailsBtn { flex: 1; }
 #bookDuplicate { font-size: 13px; margin-bottom: 10px; color: var(--accent); }
 #bookDuplicate span { overflow-wrap: anywhere; }
+
+/* Editor styling shared with the Library */
+#editorSheet .tabs {
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-block: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: var(--panel);
+}
+
+#editorSheet .tabs .tab-btn {
+  position: relative;
+  min-height: 44px;
+  padding: 5px 3px;
+  border: 0;
+  border-radius: 0;
+  line-height: 1.2;
+}
+
+#editorSheet .tabs .tab-btn.active {
+  color: var(--text);
+  background: transparent;
+}
+
+#editorSheet .tabs .tab-btn.active::after {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--accent);
+  content: '';
+}
+
+#editorSheet .group-label,
+#draftsHeading {
+  margin: 0 0 11px;
+  color: var(--text);
+  font: 600 clamp(19px, 2vw, 23px) / 1.2 var(--display-font);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+#editorSheet .panel-group + .panel-group {
+  border-color: var(--border-strong);
+}
+
+#editorSheet .pill {
+  background: transparent;
+  border-color: var(--border-strong);
+}
+
+#editorSheet .pill.active {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: var(--accent);
+}
+
+#editorSheet .search-card,
+#draftList article,
+#draftForm {
+  background: linear-gradient(158deg, var(--panel-2), var(--panel) 72%);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+
+#editorSheet .search-card {
+  min-width: 0;
+  padding: 6px;
+}
+
+#editorSheet .search-card:hover { border-color: var(--accent); }
+
+#editorSheet .search-card img { border-radius: 4px 6px 6px 4px; }
+
+#editorSheet .search-title {
+  font: 600 14px / 1.2 var(--display-font);
+  overflow-wrap: anywhere;
+}
+
+#editorSheet .dropzone {
+  background: var(--panel-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+}
+
+#editorSheet .dropzone:is(:hover, .drag-over) { border-color: var(--accent); }
+
+#editorSheet .dropzone strong {
+  font: 600 16px / 1.25 var(--display-font);
+}
+
+#draftForm {
+  padding: 12px;
+}
+
+#draftList article strong {
+  color: var(--text);
+  font: 600 17px / 1.2 var(--display-font);
+}
+
+#draftList article .muted-hint { color: var(--muted); }
+
+#editorSheet :focus-visible,
+.app-dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 360px) {
+  #tab-covers .pill-row { gap: 5px; }
+  #tab-covers .pill { padding-inline: 9px; }
+}
