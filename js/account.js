@@ -26,6 +26,17 @@
       showSpice: false,
       hideNotes: true,
     },
+    goals: {
+      year: new Date().getFullYear(),
+      booksTarget: 0,
+      pagesTarget: 0,
+      hoursTarget: 0,
+    },
+    streak: {
+      enabled: false,
+      days: [],
+      longest: 0,
+    },
   };
 
   let firebaseModules = null;
@@ -120,6 +131,12 @@
     const profile = raw.profile || {};
     const prefs = raw.preferences || {};
     const privacy = raw.privacy || {};
+    const goals = raw.goals || {};
+    const streak = raw.streak || {};
+    const yearlyGoal = Number.isInteger(profile.yearlyGoal) && profile.yearlyGoal >= 0 && profile.yearlyGoal <= 999
+      ? profile.yearlyGoal : 0;
+    const booksTarget = Number.isInteger(goals.booksTarget) && goals.booksTarget >= 0 && goals.booksTarget <= 999
+      ? goals.booksTarget : yearlyGoal;
     return {
       email: typeof raw.email === 'string' ? raw.email : (currentUser?.email || ''),
       tier,
@@ -127,8 +144,7 @@
         displayName: typeof profile.displayName === 'string' ? profile.displayName.slice(0, 80) : '',
         handle: typeof profile.handle === 'string' ? profile.handle.slice(0, 40) : '',
         bio: typeof profile.bio === 'string' ? profile.bio.slice(0, 300) : '',
-        yearlyGoal: Number.isInteger(profile.yearlyGoal) && profile.yearlyGoal >= 0 && profile.yearlyGoal <= 999
-          ? profile.yearlyGoal : 0,
+        yearlyGoal: booksTarget,
       },
       preferences: {
         genres: Array.isArray(prefs.genres) ? prefs.genres.filter((v) => typeof v === 'string').slice(0, 30) : [],
@@ -142,6 +158,19 @@
         showRatings: privacy.showRatings !== undefined ? Boolean(privacy.showRatings) : true,
         showSpice: Boolean(privacy.showSpice),
         hideNotes: privacy.hideNotes !== undefined ? Boolean(privacy.hideNotes) : true,
+      },
+      goals: {
+        year: Number.isInteger(goals.year) && goals.year >= 2000 && goals.year <= 2100 ? goals.year : new Date().getFullYear(),
+        booksTarget,
+        pagesTarget: Number.isInteger(goals.pagesTarget) && goals.pagesTarget >= 0 && goals.pagesTarget <= 500000 ? goals.pagesTarget : 0,
+        hoursTarget: Number.isInteger(goals.hoursTarget) && goals.hoursTarget >= 0 && goals.hoursTarget <= 10000 ? goals.hoursTarget : 0,
+      },
+      streak: {
+        enabled: Boolean(streak.enabled),
+        days: Array.isArray(streak.days)
+          ? [...new Set(streak.days.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse().slice(0, 1000)
+          : [],
+        longest: Number.isInteger(streak.longest) && streak.longest >= 0 && streak.longest <= 10000 ? streak.longest : 0,
       },
       createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),
       updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
@@ -275,8 +304,32 @@
       }
       saveCachedProfile(currentUser.uid, currentUserDoc);
       syncProfileFormFromDoc();
+      window.dispatchEvent(new CustomEvent('monthly-reads-profile-changed', {
+        detail: structuredClone(currentUserDoc),
+      }));
     } catch (err) {
       console.warn('Could not load user profile from Firestore:', err);
+    }
+  }
+
+  async function saveGoalsAndStreak(goals, streak) {
+    currentUserDoc = normalizeUserDoc({
+      ...currentUserDoc,
+      profile: { ...currentUserDoc.profile, yearlyGoal: goals.booksTarget ?? currentUserDoc.profile.yearlyGoal },
+      goals,
+      streak,
+      updatedAt: Date.now(),
+    });
+    if (currentUser) {
+      saveCachedProfile(currentUser.uid, currentUserDoc);
+      syncProfileFormFromDoc();
+      try {
+        await ensureFirebase();
+        const { doc, setDoc } = firebaseModules.fsMod;
+        await setDoc(doc(db, 'users', currentUser.uid), currentUserDoc, { merge: true });
+      } catch (err) {
+        console.warn('Goals/streak cloud sync failed:', err);
+      }
     }
   }
 
@@ -636,6 +689,7 @@
     getUser: () => currentUser,
     getProfile: () => structuredClone(currentUserDoc),
     getTier: () => currentUserDoc?.tier || 'free',
+    saveGoalsAndStreak,
     syncRead: syncReadToCloud,
     syncReads: syncReadsToCloud,
     deleteRead: deleteReadFromCloud,

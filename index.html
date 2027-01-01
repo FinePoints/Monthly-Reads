@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="4cc1b3bbcfa60db4" />
+  <meta name="monthly-reads-version" content="5f19d8b08d6fa633" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=a9c442873f2a28c0" />
+  <link rel="stylesheet" href="styles.css?v=9a79ed2b42d15c99" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -350,6 +350,17 @@
         <p class="muted-hint library-message" id="libraryStatus" role="status"></p>
 
         <section class="library-view" id="libraryBooks" aria-label="Books">
+          <div id="goalsBanner" class="goals-banner">
+            <div class="goals-banner-head">
+              <strong id="goalsBannerTitle">Reading Goals</strong>
+              <div class="goals-banner-actions">
+                <button type="button" id="logStreakTodayBtn" class="btn btn-secondary btn-sm" hidden>Log Today</button>
+                <button type="button" id="openGoalsBtn" class="btn btn-secondary btn-sm">Set Goals</button>
+              </div>
+            </div>
+            <div id="goalsProgressGrid" class="goals-progress-grid" hidden></div>
+            <p id="goalsBannerHint" class="muted-hint">Set yearly targets for books, pages, or listening hours — or opt into a daily reading streak.</p>
+          </div>
           <div class="library-book-toolbar">
             <label class="library-search">
               <span class="visually-hidden">Find by title, author, or series</span>
@@ -721,6 +732,33 @@
     </div>
   </dialog>
 
+  <dialog id="goalsDialog" class="app-dialog" aria-labelledby="goalsHeading">
+    <form id="goalsForm" class="project-form">
+      <h2 id="goalsHeading" class="library-heading">Yearly Goals &amp; Streak</h2>
+      <p class="muted-hint">Set any targets you want for <strong id="goalsYearLabel"></strong> (leave 0 to hide a goal).</p>
+      <div class="project-fields">
+        <label>Books target
+          <input type="number" id="goalBooksInput" min="0" max="999" placeholder="e.g. 50" />
+        </label>
+        <label>Pages target
+          <input type="number" id="goalPagesInput" min="0" max="500000" step="100" placeholder="e.g. 15000" />
+        </label>
+      </div>
+      <label>Listening hours target (audiobooks)
+        <input type="number" id="goalHoursInput" min="0" max="10000" placeholder="e.g. 100" />
+      </label>
+      <label class="toggle-row">
+        <input type="checkbox" id="streakEnabledToggle" />
+        <span>Opt in to daily reading streak tracker</span>
+      </label>
+      <p id="goalsFormStatus" class="muted-hint" role="status"></p>
+      <div class="library-actions">
+        <button type="submit" class="btn btn-primary">Save Goals</button>
+        <button type="button" id="closeGoalsBtn" class="btn btn-ghost">Close</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="accountDialog" class="app-dialog account-dialog" aria-labelledby="accountHeading">
     <div class="project-form">
       <div class="account-dialog-head">
@@ -901,8 +939,8 @@
   <script defer src="js/reading-import.js?v=0e881bac262e374f"></script>
   <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
-  <script defer src="js/account.js?v=4e3143654aa9f135"></script>
-  <script defer src="js/library.js?v=0386749785e74809"></script>
+  <script defer src="js/account.js?v=b4da1449a6fc9b50"></script>
+  <script defer src="js/library.js?v=8389dbd22d63a565"></script>
   <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
   <script defer src="js/app.js?v=0f98c803f7484a9d"></script>
 </body>

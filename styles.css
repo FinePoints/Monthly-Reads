@@ -1877,6 +1877,83 @@ body:has(.install-banner:not([hidden])) .app-update {
   line-height: 1.4;
 }
 
+.goals-banner {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.goals-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.goals-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.goals-progress-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.goals-progress-grid[hidden] {
+  display: none;
+}
+
+.goal-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.goal-meter-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--text);
+}
+
+.goal-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.goal-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), var(--accent-strong));
+  transition: width 0.25s ease;
+}
+
+.streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(212, 165, 179, 0.16);
+  border: 1px solid rgba(212, 165, 179, 0.4);
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+  width: fit-content;
+}
+
 @media print {
   @page { margin: 14mm; }
 

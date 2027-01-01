@@ -553,6 +553,183 @@
     const addProgressLogBtn = document.getElementById('addProgressLogBtn');
     const progressLogList = document.getElementById('progressLogList');
     const progressLogSummary = document.getElementById('progressLogSummary');
+
+    // Yearly Goals & Opt-in Daily Reading Streak
+    const GOALS_STORAGE_KEY = 'monthly_reads_goals_streak_v1';
+    const goalsDialog = document.getElementById('goalsDialog');
+    const goalsForm = document.getElementById('goalsForm');
+    const goalsBannerTitle = document.getElementById('goalsBannerTitle');
+    const goalsBannerHint = document.getElementById('goalsBannerHint');
+    const goalsProgressGrid = document.getElementById('goalsProgressGrid');
+    const logStreakTodayBtn = document.getElementById('logStreakTodayBtn');
+    const openGoalsBtn = document.getElementById('openGoalsBtn');
+
+    function loadLocalGoalsState() {
+      const year = new Date().getFullYear();
+      const fallback = {
+        goals: { year, booksTarget: 0, pagesTarget: 0, hoursTarget: 0 },
+        streak: { enabled: false, days: [], longest: 0 },
+      };
+      try {
+        const raw = localStorage.getItem(GOALS_STORAGE_KEY);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return {
+          goals: { ...fallback.goals, ...(parsed.goals || {}), year },
+          streak: {
+            enabled: Boolean(parsed.streak?.enabled),
+            days: Array.isArray(parsed.streak?.days) ? parsed.streak.days : [],
+            longest: Number(parsed.streak?.longest) || 0,
+          },
+        };
+      } catch {
+        return fallback;
+      }
+    }
+
+    let goalsState = loadLocalGoalsState();
+
+    function saveLocalGoalsState() {
+      try {
+        localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(goalsState));
+      } catch {}
+    }
+
+    function prevDayStr(dayStr) {
+      const d = new Date(dayStr + 'T12:00:00Z');
+      d.setUTCDate(d.getUTCDate() - 1);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function computeStreakStats(days) {
+      const unique = [...new Set((days || []).filter(validDate))].sort().reverse();
+      const daySet = new Set(unique);
+      const today = window.WrapUp.localDay();
+      const yesterday = prevDayStr(today);
+      const loggedToday = daySet.has(today);
+
+      let current = 0;
+      let cursor = loggedToday ? today : daySet.has(yesterday) ? yesterday : null;
+      while (cursor && daySet.has(cursor)) {
+        current++;
+        cursor = prevDayStr(cursor);
+      }
+
+      // Compute longest historical streak
+      let longest = 0;
+      const asc = [...daySet].sort();
+      let run = 0;
+      for (let i = 0; i < asc.length; i++) {
+        if (i > 0 && prevDayStr(asc[i]) === asc[i - 1]) run++;
+        else run = 1;
+        if (run > longest) longest = run;
+      }
+      return { current, longest: Math.max(longest, goalsState.streak.longest || 0), loggedToday };
+    }
+
+    function recordStreakDay(dayStr = window.WrapUp.localDay()) {
+      if (!goalsState.streak.enabled) return;
+      if (goalsState.streak.days.includes(dayStr)) return;
+      goalsState.streak.days = uniqueDates([...goalsState.streak.days, dayStr]);
+      const stats = computeStreakStats(goalsState.streak.days);
+      goalsState.streak.longest = stats.longest;
+      saveLocalGoalsState();
+      window.WrapUp.account?.saveGoalsAndStreak(goalsState.goals, goalsState.streak);
+      renderGoalsBanner();
+    }
+
+    function computeYearlyTotals(allReads, year) {
+      const yearPrefix = `${year}-`;
+      let books = 0;
+      let pages = 0;
+      let audioMinutes = 0;
+
+      for (const read of allReads) {
+        const statusKey = normalizeShelfStatus(read.readingStatus);
+        const ed = read.edition;
+        const finishedThisYear = isFinished(read) && read.finishedOn?.startsWith(yearPrefix);
+        const rereadsThisYear = (read.rereadDates || []).filter((d) => d.startsWith(yearPrefix)).length;
+        const completions = (finishedThisYear ? 1 : 0) + rereadsThisYear;
+
+        if (completions > 0) {
+          books += completions;
+          if (ed?.format === 'audiobook' && ed.totalAudioMinutes) {
+            audioMinutes += ed.totalAudioMinutes * completions;
+          } else if (ed?.totalPages) {
+            pages += ed.totalPages * completions;
+          }
+        } else if (statusKey === 'currently_reading' && read.progressLogs?.length) {
+          const latest = read.progressLogs[0];
+          const logYear = window.WrapUp.localDay(latest.timestamp).slice(0, 4);
+          if (logYear === String(year)) {
+            if (latest.unit === 'page') pages += latest.value;
+            else if (latest.unit === 'minutes') audioMinutes += latest.value;
+          }
+        }
+      }
+      return { books, pages, hours: Math.round((audioMinutes / 60) * 10) / 10 };
+    }
+
+    function renderGoalsBanner() {
+      if (!goalsBannerTitle || !goalsProgressGrid) return;
+      const year = new Date().getFullYear();
+      const { booksTarget, pagesTarget, hoursTarget } = goalsState.goals;
+      const hasTargets = booksTarget > 0 || pagesTarget > 0 || hoursTarget > 0;
+      const streakOn = Boolean(goalsState.streak.enabled);
+      const totals = computeYearlyTotals(reads, year);
+
+      goalsBannerTitle.textContent = `${year} Reading Goals`;
+      if (openGoalsBtn) openGoalsBtn.textContent = hasTargets || streakOn ? 'Edit Goals' : 'Set Goals';
+
+      if (logStreakTodayBtn) {
+        if (streakOn) {
+          const st = computeStreakStats(goalsState.streak.days);
+          logStreakTodayBtn.hidden = false;
+          logStreakTodayBtn.textContent = st.loggedToday ? '✓ Logged Today' : 'Log Today';
+          logStreakTodayBtn.disabled = st.loggedToday;
+        } else {
+          logStreakTodayBtn.hidden = true;
+        }
+      }
+
+      if (!hasTargets && !streakOn) {
+        goalsProgressGrid.hidden = true;
+        if (goalsBannerHint) goalsBannerHint.hidden = false;
+        return;
+      }
+
+      if (goalsBannerHint) goalsBannerHint.hidden = true;
+      goalsProgressGrid.hidden = false;
+
+      const items = [];
+      const addMeter = (label, current, target, suffix = '') => {
+        const pct = Math.min(100, Math.round((current / target) * 100));
+        const meter = document.createElement('div');
+        meter.className = 'goal-meter';
+        meter.innerHTML = `
+          <div class="goal-meter-head">
+            <span>${label}</span>
+            <strong>${current.toLocaleString()}${suffix} / ${target.toLocaleString()}${suffix}</strong>
+          </div>
+          <div class="goal-bar"><div class="goal-bar-fill" style="width:${pct}%"></div></div>
+        `;
+        items.push(meter);
+      };
+
+      if (booksTarget > 0) addMeter('Books', totals.books, booksTarget);
+      if (pagesTarget > 0) addMeter('Pages', totals.pages, pagesTarget);
+      if (hoursTarget > 0) addMeter('Listening', totals.hours, hoursTarget, 'h');
+
+      if (streakOn) {
+        const st = computeStreakStats(goalsState.streak.days);
+        const pill = document.createElement('div');
+        pill.className = 'streak-pill';
+        pill.textContent = `🔥 ${st.current}-day streak` + (st.longest > st.current ? ` · Best ${st.longest}` : '');
+        items.push(pill);
+      }
+
+      goalsProgressGrid.replaceChildren(...items);
+    }
     const exportButton = document.getElementById('exportLibraryBtn');
     const importButton = document.getElementById('importLibraryBtn');
     const importInput = document.getElementById('importLibraryInput');
@@ -1204,6 +1381,7 @@
         monthPicker.replaceChildren(new Option('All months', ''), ...months.map((month) => new Option(window.WrapUp.monthLabel(month), month)));
         if (months.includes(selected)) monthPicker.value = selected;
         render();
+        renderGoalsBanner();
         renderImages(monthPicker.value);
         renderSeries(reads);
         renderMissingCovers();
@@ -1239,7 +1417,46 @@
         reader.readAsDataURL(file);
       });
     }
-    if (addProgressLogBtn) addProgressLogBtn.addEventListener('click', addProgressLogFromInputs);
+    if (addProgressLogBtn) {
+      addProgressLogBtn.addEventListener('click', () => {
+        addProgressLogFromInputs();
+        recordStreakDay();
+      });
+    }
+    if (openGoalsBtn && goalsDialog) {
+      openGoalsBtn.addEventListener('click', () => {
+        const year = new Date().getFullYear();
+        const yearLabel = document.getElementById('goalsYearLabel');
+        if (yearLabel) yearLabel.textContent = String(year);
+        document.getElementById('goalBooksInput').value = goalsState.goals.booksTarget ? String(goalsState.goals.booksTarget) : '';
+        document.getElementById('goalPagesInput').value = goalsState.goals.pagesTarget ? String(goalsState.goals.pagesTarget) : '';
+        document.getElementById('goalHoursInput').value = goalsState.goals.hoursTarget ? String(goalsState.goals.hoursTarget) : '';
+        document.getElementById('streakEnabledToggle').checked = Boolean(goalsState.streak.enabled);
+        document.getElementById('goalsFormStatus').textContent = '';
+        goalsDialog.showModal();
+      });
+    }
+    document.getElementById('closeGoalsBtn')?.addEventListener('click', () => goalsDialog?.close());
+    if (logStreakTodayBtn) {
+      logStreakTodayBtn.addEventListener('click', () => recordStreakDay());
+    }
+    if (goalsForm) {
+      goalsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const year = new Date().getFullYear();
+        goalsState.goals = {
+          year,
+          booksTarget: Math.max(0, Math.min(999, Math.round(Number(document.getElementById('goalBooksInput').value) || 0))),
+          pagesTarget: Math.max(0, Math.min(500000, Math.round(Number(document.getElementById('goalPagesInput').value) || 0))),
+          hoursTarget: Math.max(0, Math.min(10000, Math.round(Number(document.getElementById('goalHoursInput').value) || 0))),
+        };
+        goalsState.streak.enabled = Boolean(document.getElementById('streakEnabledToggle').checked);
+        saveLocalGoalsState();
+        window.WrapUp.account?.saveGoalsAndStreak(goalsState.goals, goalsState.streak);
+        renderGoalsBanner();
+        goalsDialog?.close();
+      });
+    }
     if (addCwBtn) addCwBtn.addEventListener('click', addContentWarningFromInputs);
     if (cwLabelInput) {
       cwLabelInput.addEventListener('keydown', (e) => {
@@ -1634,7 +1851,20 @@
     window.addEventListener('monthly-reads-account-changed', () => {
       if (reads.length) render();
     });
-    window.addEventListener('monthly-reads-profile-changed', () => {
+    window.addEventListener('monthly-reads-profile-changed', (ev) => {
+      const docData = ev.detail;
+      if (docData?.goals || docData?.streak) {
+        goalsState = {
+          goals: { ...goalsState.goals, ...(docData.goals || {}) },
+          streak: {
+            enabled: Boolean(docData.streak?.enabled ?? goalsState.streak.enabled),
+            days: uniqueDates([...(goalsState.streak.days || []), ...(docData.streak?.days || [])]),
+            longest: Math.max(goalsState.streak.longest || 0, docData.streak?.longest || 0),
+          },
+        };
+        saveLocalGoalsState();
+        renderGoalsBanner();
+      }
       if (reads.length) render();
     });
 
