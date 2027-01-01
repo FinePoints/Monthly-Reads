@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="f97830c7c842665c" />
+  <meta name="monthly-reads-version" content="5b711fba34252f1d" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=26239b10f6b0d055" />
+  <link rel="stylesheet" href="styles.css?v=74572e4713ec2364" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -358,6 +358,7 @@
                   <span>Reading status</span>
                   <select id="shelfStatus">
                     <option value="finished">Finished</option>
+                    <option value="reread">Reread</option>
                     <option value="dnf">Did Not Finish</option>
                     <option value="">All reads</option>
                   </select>
@@ -441,32 +442,43 @@
   </dialog>
 
   <dialog id="readDetailsDialog" class="app-dialog" aria-labelledby="readDetailsHeading">
-    <form id="readDetailsForm" class="project-form">
+    <div class="project-form">
       <h2 id="readDetailsHeading" class="library-heading">Book Details</h2>
       <p id="readDetailsRatings" class="muted-hint"></p>
-      <label>Title <input name="title" required maxlength="300" /></label>
-      <label>Author <input name="author" maxlength="300" /></label>
-      <label>Reading status
-        <select name="readingStatus">
-          <option value="finished">Finished</option>
-          <option value="dnf">Did Not Finish</option>
-        </select>
-      </label>
-      <label><span id="readDateLabel">Date finished</span><input name="finishedOn" type="date" /></label>
-      <label id="dnfReasonLabel" hidden>Private DNF reason <textarea name="dnfReason" rows="2" maxlength="1000"></textarea></label>
-      <label>Series <input name="series" maxlength="200" /></label>
-      <div class="project-fields">
-        <label>Book number <input name="seriesNumber" type="number" min="1" max="999" /></label>
-        <label>Books in series <input name="seriesTotal" type="number" min="1" max="999" /></label>
-      </div>
-      <label>Private notes <textarea name="notes" rows="3" maxlength="5000"></textarea></label>
-      <label class="toggle-row"><input name="reread" type="checkbox" /> Would reread</label>
-      <p id="readDetailsStatus" class="muted-hint" role="status"></p>
-      <div class="library-actions">
-        <button type="submit" class="btn btn-primary">Save Details</button>
-        <button type="button" id="closeReadDetailsBtn" class="btn btn-secondary">Cancel</button>
-      </div>
-    </form>
+      <section id="rereadHistory" class="project-form reread-history" aria-labelledby="rereadHeading" hidden>
+        <h3 id="rereadHeading">Reread History</h3>
+        <form id="rereadForm" class="reread-form">
+          <label>Reread finish date <input name="rereadOn" type="date" required /></label>
+          <button type="submit" class="btn btn-secondary btn-sm">Log Reread</button>
+        </form>
+        <p id="rereadStatus" class="muted-hint" role="status"></p>
+        <ul id="rereadDates" class="reread-dates"></ul>
+      </section>
+      <form id="readDetailsForm" class="project-form">
+        <label>Title <input name="title" required maxlength="300" /></label>
+        <label>Author <input name="author" maxlength="300" /></label>
+        <label>Reading status
+          <select name="readingStatus">
+            <option value="finished">Finished</option>
+            <option value="dnf">Did Not Finish</option>
+          </select>
+        </label>
+        <label><span id="readDateLabel">Date finished</span><input name="finishedOn" type="date" /></label>
+        <label id="dnfReasonLabel" hidden>Private DNF reason <textarea name="dnfReason" rows="2" maxlength="1000"></textarea></label>
+        <label>Series <input name="series" maxlength="200" /></label>
+        <div class="project-fields">
+          <label>Book number <input name="seriesNumber" type="number" min="1" max="999" /></label>
+          <label>Books in series <input name="seriesTotal" type="number" min="1" max="999" /></label>
+        </div>
+        <label>Private notes <textarea name="notes" rows="3" maxlength="5000"></textarea></label>
+        <label class="toggle-row"><input name="reread" type="checkbox" /> Would reread</label>
+        <p id="readDetailsStatus" class="muted-hint" role="status"></p>
+        <div class="library-actions">
+          <button type="submit" class="btn btn-primary">Save Details</button>
+          <button type="button" id="closeReadDetailsBtn" class="btn btn-secondary">Cancel</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <dialog id="journalDialog" class="app-dialog" aria-labelledby="journalHeading">
@@ -526,7 +538,7 @@
   <script defer src="js/reports.js?v=e2c95ccaa211f87f"></script>
   <script defer src="js/reading-import.js?v=19a63384b9df7066"></script>
   <script defer src="js/cover-finder.js?v=5601f64f9b484cc0"></script>
-  <script defer src="js/library.js?v=c8b0c1b93585a06e"></script>
+  <script defer src="js/library.js?v=8c34276d364d21b9"></script>
   <script defer src="js/projects.js?v=19974c396aec2343"></script>
   <script defer src="js/app.js?v=740cd8ac514f6e5f"></script>
 </body>

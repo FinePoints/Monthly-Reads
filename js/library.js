@@ -94,6 +94,8 @@
   const validTimestamp = (value) => Number.isFinite(value) && value >= 0 && value <= 253402300799999;
   const validImage = (value) => typeof value === 'string' && /^(?:https?:\/\/|data:image\/[a-z0-9.+-]+[;,])/i.test(value);
   const inRange = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+  const uniqueDates = (dates) => [...new Set(dates)].sort().reverse();
+  const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 
   function validateTemplate(template) {
     if (!template || !validImage(template.image) || typeof template.name !== 'string'
@@ -116,7 +118,8 @@
       || typeof read.title !== 'string' || !read.title.trim() || (read.image !== '' && !validImage(read.image))
       || !Number.isFinite(read.rating) || read.rating < 0 || read.rating > 5
       || !inRange(read.spice, 5) || !validTimestamp(read.savedAt)
-      || (read.finishedOn && !validDate(read.finishedOn))) {
+      || (read.finishedOn && !validDate(read.finishedOn))
+      || (read.rereadDates !== undefined && (!Array.isArray(read.rereadDates) || !read.rereadDates.every(validDate)))) {
       throw new Error('Invalid read');
     }
     const { id, image, title, rating, spice, savedAt } = read;
@@ -128,6 +131,7 @@
       if (inRange(read[key], 999)) result[key] = read[key];
     }
     if (typeof read.reread === 'boolean') result.reread = read.reread;
+    if (read.rereadDates?.length) result.rereadDates = uniqueDates(read.rereadDates);
     if (read.readingStatus === 'dnf' || read.readingStatus === 'finished') result.readingStatus = read.readingStatus;
     if (typeof read.dateUnknown === 'boolean') result.dateUnknown = read.dateUnknown;
     if (typeof read.isbn === 'string' && /^(?:\d{13}|\d{9}[\dX])$/i.test(read.isbn)) result.isbn = read.isbn;
@@ -245,22 +249,39 @@
   async function mergeBackup(backup) {
     let added = 0;
     let skipped = 0;
+    let rereadsAdded = 0;
     await transact('readwrite', (transaction) => {
       for (const storeName of backupStores) {
         const store = transaction.objectStore(storeName);
         const images = storeName === 'wrapUpImages';
-        const request = images ? store.getAll() : store.getAllKeys();
+        const books = storeName === 'reads';
+        const request = images || books ? store.getAll() : store.getAllKeys();
         request.onsuccess = () => {
-          const known = new Set(images ? request.result.map(backupImageId) : request.result);
+          const known = new Map(request.result.map((entry) => [
+            images ? backupImageId(entry) : books ? entry.id : entry,
+            entry,
+          ]));
           for (const entry of backup[storeName]) {
             const id = images ? entry.backupId : entry.id;
             if (known.has(id)) {
+              if (books && entry.rereadDates?.length) {
+                const current = known.get(id);
+                const previous = current.rereadDates || [];
+                const rereadDates = uniqueDates([...previous, ...entry.rereadDates]);
+                if (rereadDates.length > previous.length) {
+                  const updated = { ...current, rereadDates };
+                  store.put(updated);
+                  known.set(id, updated);
+                  rereadsAdded += rereadDates.length - previous.length;
+                  continue;
+                }
+              }
               skipped++;
               continue;
             }
             if (storeName === 'drafts') store.add(entry, id);
             else store.add(entry);
-            known.add(id);
+            known.set(id, entry);
             added++;
           }
         };
@@ -284,7 +305,7 @@
         }
       };
     }, [...backupStores, templateStore]);
-    return { added, skipped };
+    return { added, skipped, rereadsAdded };
   }
 
   function bindWrapUpImages(refreshShelf) {
@@ -424,7 +445,13 @@
     const detailsForm = document.getElementById('readDetailsForm');
     const detailsStatus = document.getElementById('readDetailsStatus');
     const detailsRatings = document.getElementById('readDetailsRatings');
+    const rereadHistory = document.getElementById('rereadHistory');
+    const rereadForm = document.getElementById('rereadForm');
+    const rereadOn = rereadForm.elements.rereadOn;
+    const rereadStatus = document.getElementById('rereadStatus');
+    const rereadList = document.getElementById('rereadDates');
     let editingRead;
+    let savingReread = false;
     const exportButton = document.getElementById('exportLibraryBtn');
     const importButton = document.getElementById('importLibraryBtn');
     const importInput = document.getElementById('importLibraryInput');
@@ -533,6 +560,70 @@
       document.getElementById('readDateLabel').textContent = dnf ? 'Date stopped' : 'Date finished';
     }
 
+    function renderRereads(read) {
+      const dates = read?.rereadDates || [];
+      document.getElementById('rereadHeading').textContent = dates.length
+        ? `Reread History (${dates.length})` : 'Reread History';
+      rereadList.replaceChildren(...dates.map((date) => {
+        const row = document.createElement('li');
+        const time = document.createElement('time');
+        time.dateTime = date;
+        time.textContent = dateLabel.format(new Date(date));
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-ghost btn-sm';
+        remove.textContent = 'Remove';
+        remove.setAttribute('aria-label', `Remove reread from ${time.textContent}`);
+        remove.addEventListener('click', () => changeReread(date, false));
+        row.append(time, remove);
+        return row;
+      }));
+    }
+
+    async function changeReread(date, add) {
+      if (!editingRead || savingReread) return;
+      const id = editingRead.id;
+      savingReread = true;
+      let updated;
+      let message = 'This book is no longer in your library.';
+      try {
+        await transact('readwrite', (store) => {
+          const request = store.get(id);
+          request.onsuccess = () => {
+            const current = request.result;
+            if (!current) return;
+            const dates = current.rereadDates || [];
+            if (add && dates.includes(date)) {
+              message = 'A reread is already logged for that date.';
+              return;
+            }
+            const rereadDates = add ? uniqueDates([...dates, date]) : dates.filter((day) => day !== date);
+            updated = { ...current, rereadDates };
+            store.put(updated);
+            message = add ? 'Reread logged.' : 'Reread removed.';
+          };
+        });
+        if (detailsDialog.open && editingRead?.id === id) {
+          if (updated) {
+            editingRead = updated;
+            renderRereads(updated);
+          }
+          rereadStatus.textContent = message;
+        }
+        if (updated) await refreshShelf();
+      } catch {
+        if (detailsDialog.open && editingRead?.id === id) rereadStatus.textContent = 'Could not save reread history.';
+      } finally {
+        savingReread = false;
+      }
+    }
+
+    rereadForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const date = rereadOn.value;
+      if (validDate(date) && date <= window.WrapUp.localDay()) changeReread(date, true);
+    });
+
     function openReadDetails(read) {
       editingRead = read;
       detailsForm.reset();
@@ -549,6 +640,11 @@
         read?.spice && `🌶 ${read.spice}/5`,
       ].filter(Boolean).join(' · ');
       detailsRatings.hidden = !detailsRatings.textContent;
+      rereadHistory.hidden = !read || (!isFinished(read) && !read.rereadDates?.length);
+      rereadOn.max = window.WrapUp.localDay();
+      rereadOn.value = rereadOn.max;
+      rereadStatus.textContent = '';
+      renderRereads(read);
       syncReadStatus();
       detailsDialog.showModal();
     }
@@ -556,11 +652,15 @@
     function render() {
       const query = search.value.trim().toLowerCase();
       const month = monthPicker.value;
-      const visible = reads.filter((read) => (!month || readMonth(read) === month)
-        && (!readStatus.value || isFinished(read) === (readStatus.value === 'finished'))
-        && (starsFilter.value === '' || Number(read.rating || 0) === Number(starsFilter.value))
-        && (spiceFilter.value === '' || Number(read.spice || 0) === Number(spiceFilter.value))
-        && [read.title, read.author, read.series].some((field) => field?.toLowerCase().includes(query)));
+      const visible = reads.filter((read) => {
+        const hasReread = read.rereadDates?.some((date) => !month || date.startsWith(month + '-'));
+        if (readStatus.value === 'reread' ? !hasReread : month && readMonth(read) !== month && !hasReread) return false;
+        if (readStatus.value === 'finished' && !isFinished(read) && !hasReread) return false;
+        if (readStatus.value === 'dnf' && (isFinished(read) || (month && readMonth(read) !== month))) return false;
+        return (starsFilter.value === '' || Number(read.rating || 0) === Number(starsFilter.value))
+          && (spiceFilter.value === '' || Number(read.spice || 0) === Number(spiceFilter.value))
+          && [read.title, read.author, read.series].some((field) => field?.toLowerCase().includes(query));
+      });
       const filterCount = Number(readStatus.value !== 'finished') + Number(starsFilter.value !== '') + Number(spiceFilter.value !== '');
       filters.querySelector('summary').textContent = filterCount ? `Filters (${filterCount})` : 'Filters';
       resultsStatus.textContent = !reads.length
@@ -613,6 +713,8 @@
         details.addEventListener('click', () => openReadDetails(read));
 
         const badges = isFinished(read) ? [] : ['Did Not Finish'];
+        const rereads = read.rereadDates?.filter((date) => !month || date.startsWith(month + '-')).length || 0;
+        if (rereads) badges.push(`${rereads} ${rereads === 1 ? 'reread' : 'rereads'}`);
         if (read.rating) badges.push(`★ ${read.rating}/5`);
         if (read.spice) badges.push(`🌶 ${read.spice}/5`);
         if (badges.length) {
@@ -659,7 +761,10 @@
         const [savedReads, images] = await Promise.all([transact('readonly', (store) => store.getAll()), loadImages()]);
         reads = savedReads.sort((a, b) => b.savedAt - a.savedAt || a.title.localeCompare(b.title));
         const selected = monthPicker.value;
-        const months = [...new Set([...reads.map(readMonth).filter(Boolean), ...images.map(imageMonth)])].sort().reverse();
+        const months = [...new Set([
+          ...reads.flatMap((read) => [readMonth(read), ...(read.rereadDates || []).map((date) => date.slice(0, 7))]),
+          ...images.map(imageMonth),
+        ].filter(Boolean))].sort().reverse();
         const stars = starsFilter.value;
         const ratings = [...new Set([...commonRatings, ...reads.map((read) => read.rating).filter(Boolean)])].sort((a, b) => a - b);
         starsFilter.replaceChildren(new Option('Any', ''), new Option('Unrated', '0'), ...ratings.map((rating) => new Option(String(rating), String(rating))));
@@ -747,12 +852,13 @@
           status.textContent = 'Choose a valid Monthly Reads backup. Nothing was imported.';
           return;
         }
-        const { added, skipped } = await mergeBackup(backup);
+        const { added, skipped, rereadsAdded } = await mergeBackup(backup);
         search.value = '';
         monthPicker.value = '';
         await Promise.all([refreshShelf(), onTemplatesChanged()]);
         status.textContent = added + (added === 1 ? ' item imported. ' : ' items imported. ')
-          + skipped + (skipped === 1 ? ' duplicate skipped.' : ' duplicates skipped.');
+          + skipped + (skipped === 1 ? ' duplicate skipped.' : ' duplicates skipped.')
+          + (rereadsAdded ? ` ${rereadsAdded} ${rereadsAdded === 1 ? 'reread' : 'rereads'} restored.` : '');
       } catch {
         status.textContent = 'Could not import your library. Check that browser storage is available.';
       } finally {

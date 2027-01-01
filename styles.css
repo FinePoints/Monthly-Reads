@@ -1500,6 +1500,46 @@ body:has(.install-banner:not([hidden])) .app-update {
   display: none;
 }
 
+.reread-history {
+  padding: 10px 0;
+  border-block: 1px solid var(--border);
+}
+
+.reread-history[hidden] {
+  display: none;
+}
+
+.reread-history h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.reread-form,
+.reread-dates li {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reread-dates {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reread-dates:empty {
+  display: none;
+}
+
+.reread-dates li {
+  align-items: center;
+  font-size: 13px;
+}
+
 .library-cover-button {
   display: grid;
   gap: 6px;
