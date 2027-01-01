@@ -1610,6 +1610,42 @@ body:has(.install-banner:not([hidden])) .app-update {
   display: none;
 }
 
+.account-btn.is-signed-in {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.account-mode-tabs {
+  margin: 4px 0 6px;
+}
+
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+
+.account-card[hidden] {
+  display: none;
+}
+
+.account-card code {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.account-email-row {
+  margin: 0;
+  font-size: 14px;
+  word-break: break-word;
+}
+
 @media print {
   @page { margin: 14mm; }
 

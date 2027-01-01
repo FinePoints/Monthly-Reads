@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="5b711fba34252f1d" />
+  <meta name="monthly-reads-version" content="4031a508acbace2d" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Monthly Reads" />
   <link rel="icon" href="assets/favicon.ico?v=daef704d2e3ec3a4" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2c4aaf51bcd63fab" sizes="180x180" />
-  <link rel="manifest" href="manifest.webmanifest?v=9b44afc937dca287" />
+  <link rel="manifest" href="manifest.webmanifest?v=9bab7a0357ec6e88" />
   <title>Monthly Reads — Reading Template Filler</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=74572e4713ec2364" />
+  <link rel="stylesheet" href="styles.css?v=d4cc571170b98445" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -37,6 +37,7 @@
 
     <button type="button" class="btn btn-secondary" id="backToEditorBtn" hidden>← Back to Editor</button>
     <div class="topbar-actions">
+      <button type="button" id="accountBtn" class="btn btn-secondary desktop-only account-btn" aria-haspopup="dialog">Sign In</button>
       <button type="button" id="topUploadTemplateBtn" class="btn btn-secondary desktop-only">Use Your Own Template</button>
       <button type="button" id="clearAllBtn" class="btn btn-ghost desktop-only">Clear Covers</button>
       <button type="button" id="saveTemplateBtn" class="btn btn-secondary desktop-only">Save Template</button>
@@ -46,6 +47,7 @@
       <div class="more-menu-wrap mobile-only">
         <button type="button" id="moreMenuBtn" class="btn btn-secondary btn-icon" aria-label="More actions" aria-expanded="false">⋯</button>
         <div id="moreMenu" class="more-menu" hidden>
+          <button type="button" id="mobileAccountMenuBtn">Sign In / Create Account</button>
           <button type="button" data-menu-action="install-help" id="appleInstallMenuBtn" hidden>Install on iPhone or iPad</button>
           <button type="button" data-menu-action="upload-template">Use Your Own Template</button>
           <button type="button" data-menu-action="save-template">Save Template</button>
@@ -407,7 +409,7 @@
     </form>
   </dialog>
 
-  <dialog id="isbnScannerDialog" class="app-dialog" aria-labelledby="isbnScannerHeading" aria-describedby="isbnScannerHelp" data-decoder-src="js/zxing-0-21-3.js?v=e3576cb1bbb520ce">
+  <dialog id="isbnScannerDialog" class="app-dialog" aria-labelledby="isbnScannerHeading" aria-describedby="isbnScannerHelp" data-decoder-src="js/zxing-0-21-3.js?v=7dd594458d36c404">
     <div class="project-form">
       <h2 id="isbnScannerHeading" class="library-heading">Scan a Book ISBN</h2>
       <p id="isbnScannerHelp" class="muted-hint">Point your camera at the main barcode on the back of the book. Keep all the bars in view.</p>
@@ -525,21 +527,71 @@
     </div>
   </dialog>
 
+  <dialog id="accountDialog" class="app-dialog" aria-labelledby="accountHeading">
+    <div class="project-form">
+      <h2 id="accountHeading" class="library-heading">Reading Account</h2>
+
+      <div id="accountSetupNotice" class="account-card" hidden>
+        <p class="muted-hint">
+          Firebase is not configured yet. Add your Firebase Web App keys to <code>js/firebase-config.js</code>, enable <strong>Email/Password</strong> in Firebase Authentication, and publish <code>firestore.rules</code> to turn on cloud sync.
+        </p>
+      </div>
+
+      <div id="accountSignedOut" hidden>
+        <p class="muted-hint">
+          Sign in or create an account to save and sync your Reading Library across devices. Your books stay saved on this device even when signed out.
+        </p>
+        <div class="pill-row account-mode-tabs">
+          <button type="button" class="pill active" data-auth-mode="signin" aria-pressed="true">Sign In</button>
+          <button type="button" class="pill" data-auth-mode="signup" aria-pressed="false">Create Account</button>
+        </div>
+        <form id="accountAuthForm" class="project-form">
+          <label>Email
+            <input type="email" id="accountEmail" required autocomplete="email" placeholder="you@example.com" />
+          </label>
+          <label>Password
+            <input type="password" id="accountPassword" required minlength="6" autocomplete="current-password" placeholder="At least 6 characters" />
+          </label>
+          <p id="accountAuthStatus" class="muted-hint" role="status"></p>
+          <div class="library-actions">
+            <button type="submit" id="accountSubmitBtn" class="btn btn-primary">Sign In</button>
+            <button type="button" id="forgotPasswordBtn" class="btn btn-ghost btn-sm">Forgot password?</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="accountSignedIn" class="account-card" hidden>
+        <p class="account-email-row">Signed in as <strong id="accountUserEmail"></strong></p>
+        <p id="accountSyncStatus" class="muted-hint" role="status"></p>
+        <div class="library-actions">
+          <button type="button" id="syncNowBtn" class="btn btn-primary">Sync Now</button>
+          <button type="button" id="signOutBtn" class="btn btn-secondary">Sign Out</button>
+        </div>
+      </div>
+
+      <div class="library-actions">
+        <button type="button" id="closeAccountBtn" class="btn btn-ghost">Close</button>
+      </div>
+    </div>
+  </dialog>
+
   <button type="button" class="btn btn-primary app-update" id="appUpdateBtn" hidden>Update available · Reload</button>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script defer src="js/install.js?v=c72ece99f1fe5184"></script>
-  <script defer src="js/updates.js?v=e7ace54f185eaf86"></script>
+  <script defer src="js/install.js?v=c298352b1655c34f"></script>
+  <script defer src="js/updates.js?v=7f0ab856c9ece1a7"></script>
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
-  <script defer src="js/renderer.js?v=015ceb3397c94b03"></script>
-  <script defer src="js/search.js?v=b0524cb0edfd62d3"></script>
-  <script defer src="js/isbn-scanner.js?v=41d18052938020d2"></script>
-  <script defer src="js/reports.js?v=e2c95ccaa211f87f"></script>
-  <script defer src="js/reading-import.js?v=19a63384b9df7066"></script>
-  <script defer src="js/cover-finder.js?v=5601f64f9b484cc0"></script>
-  <script defer src="js/library.js?v=8c34276d364d21b9"></script>
-  <script defer src="js/projects.js?v=19974c396aec2343"></script>
-  <script defer src="js/app.js?v=740cd8ac514f6e5f"></script>
+  <script defer src="js/renderer.js?v=d1fb1e9a332c9c79"></script>
+  <script defer src="js/search.js?v=f04c5f292a3cbcdc"></script>
+  <script defer src="js/isbn-scanner.js?v=06d23fa4e00fe9d1"></script>
+  <script defer src="js/reports.js?v=5652fe261e42d982"></script>
+  <script defer src="js/reading-import.js?v=0e881bac262e374f"></script>
+  <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
+  <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
+  <script defer src="js/account.js?v=8b50ae1531d4c5c2"></script>
+  <script defer src="js/library.js?v=287b96f1faf27da5"></script>
+  <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
+  <script defer src="js/app.js?v=0f98c803f7484a9d"></script>
 </body>
 </html>

@@ -136,6 +136,7 @@
     if (typeof read.dateUnknown === 'boolean') result.dateUnknown = read.dateUnknown;
     if (typeof read.isbn === 'string' && /^(?:\d{13}|\d{9}[\dX])$/i.test(read.isbn)) result.isbn = read.isbn;
     if (typeof read.coverConfirmed === 'boolean') result.coverConfirmed = read.coverConfirmed;
+    if (validTimestamp(read.updatedAt)) result.updatedAt = read.updatedAt;
     return result;
   }
 
@@ -466,18 +467,21 @@
     const missingStatus = document.getElementById('missingCoverStatus');
     const brokenCovers = new Map();
     async function saveCover(read, image, isbn) {
-      let saved = false;
+      let savedRecord = null;
       await transact('readwrite', (store) => {
         const lookup = store.get(read.id);
         lookup.onsuccess = () => {
           const current = lookup.result;
           if (!current || current.image !== read.image) return;
-          store.put({ ...current, image, isbn, coverConfirmed: true });
-          saved = true;
+          savedRecord = { ...current, image, isbn, coverConfirmed: true, updatedAt: Date.now() };
+          store.put(savedRecord);
         };
       });
-      if (saved) brokenCovers.delete(read.id);
-      return saved;
+      if (savedRecord) {
+        brokenCovers.delete(read.id);
+        window.WrapUp.account?.syncRead(savedRecord);
+      }
+      return Boolean(savedRecord);
     }
 
     const openCoverFinder = window.WrapUp.bindCoverFinder({
@@ -598,7 +602,7 @@
               return;
             }
             const rereadDates = add ? uniqueDates([...dates, date]) : dates.filter((day) => day !== date);
-            updated = { ...current, rereadDates };
+            updated = { ...current, rereadDates, updatedAt: Date.now() };
             store.put(updated);
             message = add ? 'Reread logged.' : 'Reread removed.';
           };
@@ -610,7 +614,10 @@
           }
           rereadStatus.textContent = message;
         }
-        if (updated) await refreshShelf();
+        if (updated) {
+          window.WrapUp.account?.syncRead(updated);
+          await refreshShelf();
+        }
       } catch {
         if (detailsDialog.open && editingRead?.id === id) rereadStatus.textContent = 'Could not save reread history.';
       } finally {
@@ -663,10 +670,11 @@
       });
       const filterCount = Number(readStatus.value !== 'finished') + Number(starsFilter.value !== '') + Number(spiceFilter.value !== '');
       filters.querySelector('summary').textContent = filterCount ? `Filters (${filterCount})` : 'Filters';
+      const syncLabel = window.WrapUp.account?.getUser() ? 'Synced to account' : 'Saved on this device';
       resultsStatus.textContent = !reads.length
         ? 'Your library is empty. Download a wrap-up to save its reads here.'
         : visible.length
-          ? `${visible.length} ${visible.length === 1 ? 'read' : 'reads'} · Saved on this device`
+          ? `${visible.length} ${visible.length === 1 ? 'read' : 'reads'} · ${syncLabel}`
           : 'No matching reads.';
       grid.replaceChildren(...visible.map((read) => {
         const card = document.createElement('article');
@@ -742,6 +750,7 @@
           if (!window.confirm(`Remove “${read.title}” from your library?`)) return;
           try {
             await transact('readwrite', (store) => { store.delete(read.id); });
+            window.WrapUp.account?.deleteRead(read.id);
             await refreshShelf();
           } catch {
             status.textContent = 'Could not remove this read. Try again.';
@@ -814,17 +823,31 @@
         return;
       }
       try {
+        let savedRecord = null;
         await transact('readwrite', (store) => {
+          const now = Date.now();
           if (!readId) {
-            store.add({ id: hex(crypto.getRandomValues(new Uint8Array(32))), image: '',
-              rating: 0, spice: 0, savedAt: Date.now(), ...fields });
+            savedRecord = {
+              id: hex(crypto.getRandomValues(new Uint8Array(32))),
+              image: '',
+              rating: 0,
+              spice: 0,
+              savedAt: now,
+              updatedAt: now,
+              ...fields,
+            };
+            store.add(savedRecord);
             return;
           }
           const request = store.get(readId);
           request.onsuccess = () => {
-            if (request.result) store.put({ ...request.result, ...fields });
+            if (request.result) {
+              savedRecord = { ...request.result, ...fields, updatedAt: now };
+              store.put(savedRecord);
+            }
           };
         });
+        if (savedRecord) window.WrapUp.account?.syncRead(savedRecord);
         detailsDialog.close();
         readStatus.value = fields.readingStatus;
         if (fields.finishedOn && monthPicker.value !== fields.finishedOn.slice(0, 7)) monthPicker.value = '';
@@ -853,6 +876,10 @@
           return;
         }
         const { added, skipped, rereadsAdded } = await mergeBackup(backup);
+        if (added || rereadsAdded) {
+          const allReads = await transact('readonly', (store) => store.getAll());
+          window.WrapUp.account?.syncReads(allReads);
+        }
         search.value = '';
         monthPicker.value = '';
         await Promise.all([refreshShelf(), onTemplatesChanged()]);
@@ -964,6 +991,7 @@
           + ' · ' + history.skipped + (history.skipped === 1 ? ' other row skipped.' : ' other rows skipped.');
         status.textContent = summary;
         if (imported.length) {
+          window.WrapUp.account?.syncReads(imported);
           const covers = await fillImportedCovers(imported, summary);
           if (covers) await refreshShelf();
           status.textContent = `${summary} Covers added for ${covers} of ${imported.length}.`;
@@ -1011,29 +1039,104 @@
       }
     });
 
+    async function mergeCloudReads(cloudReads) {
+      const validCloud = [];
+      for (const raw of cloudReads || []) {
+        try {
+          validCloud.push(validateRead(raw));
+        } catch {
+          // Skip malformed cloud entries without disrupting valid books.
+        }
+      }
+
+      let importedCount = 0;
+      let updatedCount = 0;
+      const toUpload = [];
+
+      await transact('readwrite', (store) => {
+        const request = store.getAll();
+        request.onsuccess = () => {
+          const localMap = new Map(request.result.map((entry) => [entry.id, entry]));
+          const cloudIds = new Set();
+
+          for (const remote of validCloud) {
+            cloudIds.add(remote.id);
+            const local = localMap.get(remote.id);
+            if (!local) {
+              store.put(remote);
+              importedCount++;
+              continue;
+            }
+            const localTime = local.updatedAt || local.savedAt || 0;
+            const remoteTime = remote.updatedAt || remote.savedAt || 0;
+            const mergedRereads = uniqueDates([...(local.rereadDates || []), ...(remote.rereadDates || [])]);
+            const rereadChanged = mergedRereads.length > (local.rereadDates?.length || 0);
+            const cloudMissingRereads = mergedRereads.length > (remote.rereadDates?.length || 0);
+
+            if (remoteTime > localTime || rereadChanged) {
+              const base = remoteTime >= localTime ? remote : local;
+              const merged = {
+                ...base,
+                image: base.image || local.image || remote.image || '',
+                ...(mergedRereads.length ? { rereadDates: mergedRereads } : {}),
+                updatedAt: Math.max(localTime, remoteTime),
+              };
+              store.put(merged);
+              updatedCount++;
+              if (localTime > remoteTime || cloudMissingRereads) toUpload.push(merged);
+            } else if (localTime > remoteTime || cloudMissingRereads) {
+              toUpload.push(mergedRereads.length ? { ...local, rereadDates: mergedRereads } : local);
+            }
+          }
+
+          for (const local of request.result) {
+            if (!cloudIds.has(local.id)) toUpload.push(local);
+          }
+        };
+      });
+
+      if (importedCount || updatedCount) {
+        await refreshShelf();
+      }
+      return { toUpload, importedCount, updatedCount };
+    }
+
+    window.addEventListener('monthly-reads-account-changed', () => {
+      if (reads.length) render();
+    });
+
+    window.WrapUp.account?.bind({ mergeCloudReads, refreshShelf });
+
     return async function saveDownloadedWrapUp({ dataUrl, items, ...details }) {
       const [records, image] = await Promise.all([
         Promise.all(items.map(makeRecord)),
         fetch(dataUrl).then((response) => response.blob()),
       ]);
+      const savedReads = [];
       await transact('readwrite', (transaction) => {
         const readStore = transaction.objectStore('reads');
+        const now = Date.now();
         for (const record of records) {
           const request = readStore.get(record.id);
           request.onsuccess = () => {
             const previous = request.result;
-            readStore.put({
+            const merged = {
               ...previous,
               ...record,
               title: previous?.title || record.title,
               author: previous?.author || record.author,
               image: previous?.coverConfirmed ? previous.image : record.image,
               finishedOn: previous?.finishedOn || (previous?.dateUnknown ? '' : window.WrapUp.localDay(previous?.savedAt ?? record.savedAt)),
-            });
+              updatedAt: now,
+            };
+            readStore.put(merged);
+            savedReads.push(merged);
           };
         }
-        transaction.objectStore('wrapUpImages').add({ ...details, image, savedAt: Date.now(), backupId: crypto.randomUUID() });
+        transaction.objectStore('wrapUpImages').add({ ...details, image, savedAt: now, backupId: crypto.randomUUID() });
       }, ['reads', 'wrapUpImages']);
+
+      if (savedReads.length) window.WrapUp.account?.syncReads(savedReads);
 
       if (document.getElementById('tab-library').classList.contains('active')) {
         await refreshShelf();
