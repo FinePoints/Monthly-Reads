@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="213c1df4cd929192" />
+  <meta name="monthly-reads-version" content="4a92732713b25965" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=f984b346e91991b5" />
+  <link rel="stylesheet" href="styles.css?v=004337e961545d47" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -563,9 +563,12 @@
     </div>
   </dialog>
 
-  <dialog id="accountDialog" class="app-dialog" aria-labelledby="accountHeading">
+  <dialog id="accountDialog" class="app-dialog account-dialog" aria-labelledby="accountHeading">
     <div class="project-form">
-      <h2 id="accountHeading" class="library-heading">Reading Account</h2>
+      <div class="account-dialog-head">
+        <h2 id="accountHeading" class="library-heading">Reading Account</h2>
+        <span id="accountTierBadge" class="tier-badge" hidden>Free</span>
+      </div>
 
       <div id="accountSetupNotice" class="account-card" hidden>
         <p class="muted-hint">
@@ -575,7 +578,7 @@
 
       <div id="accountSignedOut" hidden>
         <p class="muted-hint">
-          Sign in or create an account to save and sync your Reading Library across devices. Your books stay saved on this device even when signed out.
+          Sign in or create an account to save your profile, reading preferences, and Reading Library across devices.
         </p>
         <div class="pill-row account-mode-tabs">
           <button type="button" class="pill active" data-auth-mode="signin" aria-pressed="true">Sign In</button>
@@ -596,13 +599,128 @@
         </form>
       </div>
 
-      <div id="accountSignedIn" class="account-card" hidden>
-        <p class="account-email-row">Signed in as <strong id="accountUserEmail"></strong></p>
-        <p id="accountSyncStatus" class="muted-hint" role="status"></p>
-        <div class="library-actions">
-          <button type="button" id="syncNowBtn" class="btn btn-primary">Sync Now</button>
-          <button type="button" id="signOutBtn" class="btn btn-secondary">Sign Out</button>
+      <div id="accountSignedIn" class="account-signed-in" hidden>
+        <div class="account-card">
+          <p class="account-email-row">Signed in as <strong id="accountUserEmail"></strong></p>
+          <p id="accountSyncStatus" class="muted-hint" role="status"></p>
+          <div class="library-actions">
+            <button type="button" id="syncNowBtn" class="btn btn-secondary btn-sm">Sync Now</button>
+            <button type="button" id="signOutBtn" class="btn btn-ghost btn-sm">Sign Out</button>
+          </div>
         </div>
+
+        <nav class="pill-row account-subtabs" aria-label="Account sections">
+          <button type="button" class="pill active" data-account-tab="profile" aria-pressed="true">Profile</button>
+          <button type="button" class="pill" data-account-tab="survey" aria-pressed="false">Reading Survey</button>
+          <button type="button" class="pill" data-account-tab="privacy" aria-pressed="false">Privacy</button>
+        </nav>
+
+        <form id="accountProfileForm" class="project-form">
+          <!-- Profile Info -->
+          <div class="account-section" id="accountTab-profile">
+            <label>Display name
+              <input type="text" id="profileDisplayName" maxlength="80" placeholder="e.g. Sarah" />
+            </label>
+            <label>Handle
+              <input type="text" id="profileHandle" maxlength="40" placeholder="@yourhandle" />
+            </label>
+            <label>Bio
+              <textarea id="profileBio" rows="2" maxlength="300" placeholder="What do you love to read?"></textarea>
+            </label>
+            <label>Annual reading goal (books)
+              <input type="number" id="profileYearlyGoal" min="0" max="999" placeholder="e.g. 50" />
+            </label>
+          </div>
+
+          <!-- Reading Preferences Survey -->
+          <div class="account-section" id="accountTab-survey" hidden>
+            <div class="survey-group">
+              <span class="group-label">Favorite genres</span>
+              <div class="chip-grid" id="surveyGenres" data-survey-group="genres">
+                <button type="button" class="pill" data-chip="Dark Romance">Dark Romance</button>
+                <button type="button" class="pill" data-chip="Romantasy">Romantasy</button>
+                <button type="button" class="pill" data-chip="Contemporary">Contemporary</button>
+                <button type="button" class="pill" data-chip="Paranormal">Paranormal</button>
+                <button type="button" class="pill" data-chip="Historical">Historical</button>
+                <button type="button" class="pill" data-chip="Thriller">Thriller</button>
+                <button type="button" class="pill" data-chip="Mystery">Mystery</button>
+                <button type="button" class="pill" data-chip="Sci-Fi">Sci-Fi</button>
+                <button type="button" class="pill" data-chip="Sports Romance">Sports Romance</button>
+                <button type="button" class="pill" data-chip="Mafia">Mafia</button>
+                <button type="button" class="pill" data-chip="Monster / Alien">Monster / Alien</button>
+                <button type="button" class="pill" data-chip="Cozy">Cozy</button>
+              </div>
+            </div>
+
+            <div class="survey-group">
+              <span class="group-label">Favorite moods</span>
+              <div class="chip-grid" id="surveyMoods" data-survey-group="moods">
+                <button type="button" class="pill" data-chip="Steamy">Steamy</button>
+                <button type="button" class="pill" data-chip="Emotional">Emotional</button>
+                <button type="button" class="pill" data-chip="Dark">Dark</button>
+                <button type="button" class="pill" data-chip="Funny">Funny</button>
+                <button type="button" class="pill" data-chip="Angsty">Angsty</button>
+                <button type="button" class="pill" data-chip="Cozy">Cozy</button>
+                <button type="button" class="pill" data-chip="Suspenseful">Suspenseful</button>
+                <button type="button" class="pill" data-chip="Hopeful">Hopeful</button>
+              </div>
+            </div>
+
+            <label>Preferred pacing
+              <select id="surveyPacing">
+                <option value="mix">Mix of all</option>
+                <option value="slow">Slow burn</option>
+                <option value="medium">Medium</option>
+                <option value="fast">Fast-paced</option>
+              </select>
+            </label>
+
+            <div class="survey-group">
+              <span class="group-label">Topics to avoid</span>
+              <div class="chip-grid" id="surveyAvoid" data-survey-group="avoidTopics">
+                <button type="button" class="pill" data-chip="Cheating">Cheating</button>
+                <button type="button" class="pill" data-chip="Cliffhangers">Cliffhangers</button>
+                <button type="button" class="pill" data-chip="Love triangles">Love triangles</button>
+                <button type="button" class="pill" data-chip="Pregnancy trope">Pregnancy trope</button>
+                <button type="button" class="pill" data-chip="Character death">Character death</button>
+                <button type="button" class="pill" data-chip="Non-con / Dub-con">Non-con / Dub-con</button>
+                <button type="button" class="pill" data-chip="Gore">Gore</button>
+              </div>
+            </div>
+
+            <label>Other topics to avoid (comma-separated)
+              <input type="text" id="surveyAvoidCustom" maxlength="300" placeholder="e.g. miscommunication, sad endings" />
+            </label>
+          </div>
+
+          <!-- Privacy Settings -->
+          <div class="account-section" id="accountTab-privacy" hidden>
+            <label>Profile visibility
+              <select id="privacyVisibility">
+                <option value="private">Private (only me)</option>
+                <option value="friends">Friends only</option>
+                <option value="public">Public</option>
+              </select>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="privacyShowRatings" checked />
+              <span>Show star ratings on my profile</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="privacyShowSpice" />
+              <span>Show spice ratings on my profile</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="privacyHideNotes" checked />
+              <span>Keep private notes &amp; DNF reasons strictly private</span>
+            </label>
+          </div>
+
+          <p id="accountProfileStatus" class="muted-hint" role="status"></p>
+          <div class="library-actions">
+            <button type="submit" id="saveProfileBtn" class="btn btn-primary">Save Preferences</button>
+          </div>
+        </form>
       </div>
 
       <div class="library-actions">
@@ -625,7 +743,7 @@
   <script defer src="js/reading-import.js?v=0e881bac262e374f"></script>
   <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
-  <script defer src="js/account.js?v=c937ea9ffe808c6c"></script>
+  <script defer src="js/account.js?v=4e3143654aa9f135"></script>
   <script defer src="js/library.js?v=e78fde10d2aeef26"></script>
   <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
   <script defer src="js/app.js?v=0f98c803f7484a9d"></script>

@@ -3,15 +3,41 @@
 
   const FIREBASE_VERSION = '11.6.0';
   const MAX_CLOUD_IMAGE_CHARS = 500000;
+  const PROFILE_CACHE_PREFIX = 'monthly_reads_user_profile_v1_';
+
+  const DEFAULT_USER_DOC = {
+    tier: 'free',
+    profile: {
+      displayName: '',
+      handle: '',
+      bio: '',
+      yearlyGoal: 0,
+    },
+    preferences: {
+      genres: [],
+      moods: [],
+      pacing: 'mix',
+      avoidTopics: [],
+      avoidCustom: '',
+    },
+    privacy: {
+      visibility: 'private',
+      showRatings: true,
+      showSpice: false,
+      hideNotes: true,
+    },
+  };
 
   let firebaseModules = null;
   let auth = null;
   let db = null;
   let currentUser = null;
+  let currentUserDoc = structuredClone(DEFAULT_USER_DOC);
   let syncInFlight = false;
   let libraryBridge = null;
   let lastSyncedAt = null;
   let authMode = 'signin'; // 'signin' | 'signup'
+  let activeAccountTab = 'profile';
 
   function isConfigured() {
     const cfg = window.WrapUp.firebaseConfig;
@@ -89,6 +115,204 @@
     return clean;
   }
 
+  function normalizeUserDoc(raw = {}) {
+    const tier = raw.tier === 'plus' ? 'plus' : 'free';
+    const profile = raw.profile || {};
+    const prefs = raw.preferences || {};
+    const privacy = raw.privacy || {};
+    return {
+      email: typeof raw.email === 'string' ? raw.email : (currentUser?.email || ''),
+      tier,
+      profile: {
+        displayName: typeof profile.displayName === 'string' ? profile.displayName.slice(0, 80) : '',
+        handle: typeof profile.handle === 'string' ? profile.handle.slice(0, 40) : '',
+        bio: typeof profile.bio === 'string' ? profile.bio.slice(0, 300) : '',
+        yearlyGoal: Number.isInteger(profile.yearlyGoal) && profile.yearlyGoal >= 0 && profile.yearlyGoal <= 999
+          ? profile.yearlyGoal : 0,
+      },
+      preferences: {
+        genres: Array.isArray(prefs.genres) ? prefs.genres.filter((v) => typeof v === 'string').slice(0, 30) : [],
+        moods: Array.isArray(prefs.moods) ? prefs.moods.filter((v) => typeof v === 'string').slice(0, 30) : [],
+        pacing: ['mix', 'slow', 'medium', 'fast'].includes(prefs.pacing) ? prefs.pacing : 'mix',
+        avoidTopics: Array.isArray(prefs.avoidTopics) ? prefs.avoidTopics.filter((v) => typeof v === 'string').slice(0, 30) : [],
+        avoidCustom: typeof prefs.avoidCustom === 'string' ? prefs.avoidCustom.slice(0, 300) : '',
+      },
+      privacy: {
+        visibility: ['private', 'friends', 'public'].includes(privacy.visibility) ? privacy.visibility : 'private',
+        showRatings: privacy.showRatings !== undefined ? Boolean(privacy.showRatings) : true,
+        showSpice: Boolean(privacy.showSpice),
+        hideNotes: privacy.hideNotes !== undefined ? Boolean(privacy.hideNotes) : true,
+      },
+      createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),
+      updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
+    };
+  }
+
+  function loadCachedProfile(uid) {
+    try {
+      const raw = localStorage.getItem(PROFILE_CACHE_PREFIX + uid);
+      return raw ? normalizeUserDoc(JSON.parse(raw)) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveCachedProfile(uid, docData) {
+    try {
+      localStorage.setItem(PROFILE_CACHE_PREFIX + uid, JSON.stringify(docData));
+    } catch {}
+  }
+
+  function syncProfileFormFromDoc() {
+    const docData = currentUserDoc || DEFAULT_USER_DOC;
+    const tierBadge = document.getElementById('accountTierBadge');
+    if (tierBadge) {
+      tierBadge.hidden = !currentUser;
+      const isPlus = docData.tier === 'plus';
+      tierBadge.textContent = isPlus ? '✦ Plus' : 'Free';
+      tierBadge.classList.toggle('is-plus', isPlus);
+    }
+
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val;
+    };
+    const setChecked = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(val);
+    };
+
+    setVal('profileDisplayName', docData.profile.displayName || '');
+    setVal('profileHandle', docData.profile.handle || '');
+    setVal('profileBio', docData.profile.bio || '');
+    setVal('profileYearlyGoal', docData.profile.yearlyGoal ? String(docData.profile.yearlyGoal) : '');
+
+    setVal('surveyPacing', docData.preferences.pacing || 'mix');
+    setVal('surveyAvoidCustom', docData.preferences.avoidCustom || '');
+
+    for (const group of ['genres', 'moods', 'avoidTopics']) {
+      const selected = new Set(docData.preferences[group] || []);
+      document.querySelectorAll(`[data-survey-group="${group}"] [data-chip]`).forEach((btn) => {
+        const active = selected.has(btn.dataset.chip);
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    setVal('privacyVisibility', docData.privacy.visibility || 'private');
+    setChecked('privacyShowRatings', docData.privacy.showRatings);
+    setChecked('privacyShowSpice', docData.privacy.showSpice);
+    setChecked('privacyHideNotes', docData.privacy.hideNotes);
+  }
+
+  function readProfileFormIntoDoc() {
+    const getVal = (id) => (document.getElementById(id)?.value || '').trim();
+    const getChecked = (id) => Boolean(document.getElementById(id)?.checked);
+    const getChips = (group) =>
+      Array.from(document.querySelectorAll(`[data-survey-group="${group}"] [data-chip].active`))
+        .map((btn) => btn.dataset.chip);
+
+    let handle = getVal('profileHandle');
+    if (handle && !handle.startsWith('@')) handle = '@' + handle;
+    const goalNum = Math.max(0, Math.min(999, Math.round(Number(getVal('profileYearlyGoal')) || 0)));
+
+    return normalizeUserDoc({
+      ...currentUserDoc,
+      email: currentUser?.email || currentUserDoc.email || '',
+      tier: currentUserDoc.tier || 'free',
+      profile: {
+        displayName: getVal('profileDisplayName'),
+        handle,
+        bio: getVal('profileBio'),
+        yearlyGoal: goalNum,
+      },
+      preferences: {
+        genres: getChips('genres'),
+        moods: getChips('moods'),
+        pacing: getVal('surveyPacing') || 'mix',
+        avoidTopics: getChips('avoidTopics'),
+        avoidCustom: getVal('surveyAvoidCustom'),
+      },
+      privacy: {
+        visibility: getVal('privacyVisibility') || 'private',
+        showRatings: getChecked('privacyShowRatings'),
+        showSpice: getChecked('privacyShowSpice'),
+        hideNotes: getChecked('privacyHideNotes'),
+      },
+      updatedAt: Date.now(),
+    });
+  }
+
+  async function loadUserProfile() {
+    if (!currentUser) {
+      currentUserDoc = structuredClone(DEFAULT_USER_DOC);
+      syncProfileFormFromDoc();
+      return;
+    }
+
+    const cached = loadCachedProfile(currentUser.uid);
+    if (cached) {
+      currentUserDoc = cached;
+      syncProfileFormFromDoc();
+    }
+
+    if (!db || !firebaseModules) return;
+    try {
+      const { doc, getDoc, setDoc } = firebaseModules.fsMod;
+      const ref = doc(db, 'users', currentUser.uid);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        currentUserDoc = normalizeUserDoc({ ...snap.data(), email: currentUser.email });
+      } else {
+        currentUserDoc = normalizeUserDoc({
+          ...DEFAULT_USER_DOC,
+          email: currentUser.email || '',
+          tier: 'free',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        });
+        await setDoc(ref, currentUserDoc);
+      }
+      saveCachedProfile(currentUser.uid, currentUserDoc);
+      syncProfileFormFromDoc();
+    } catch (err) {
+      console.warn('Could not load user profile from Firestore:', err);
+    }
+  }
+
+  async function saveUserProfile() {
+    const profileStatus = document.getElementById('accountProfileStatus');
+    const saveBtn = document.getElementById('saveProfileBtn');
+    if (!currentUser) return;
+
+    currentUserDoc = readProfileFormIntoDoc();
+    saveCachedProfile(currentUser.uid, currentUserDoc);
+    syncProfileFormFromDoc();
+
+    if (saveBtn) saveBtn.disabled = true;
+    if (profileStatus) profileStatus.textContent = 'Saving…';
+
+    try {
+      await ensureFirebase();
+      const { doc, setDoc } = firebaseModules.fsMod;
+      const ref = doc(db, 'users', currentUser.uid);
+      await setDoc(ref, currentUserDoc, { merge: true });
+      if (profileStatus) profileStatus.textContent = 'Profile & preferences saved.';
+      window.dispatchEvent(new CustomEvent('monthly-reads-profile-changed', {
+        detail: structuredClone(currentUserDoc),
+      }));
+    } catch (err) {
+      console.warn('Profile save failed:', err);
+      if (profileStatus) {
+        profileStatus.textContent = err?.code === 'permission-denied'
+          ? 'Saved locally. Publish the updated firestore.rules to sync your profile.'
+          : 'Saved on this device. Will sync when online.';
+      }
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
   function updateAccountUI(statusMessage) {
     const topBtn = document.getElementById('accountBtn');
     const libBtn = document.getElementById('libraryAccountBtn');
@@ -134,8 +358,9 @@
     }
 
     // Update library storage hint if visible
+    syncProfileFormFromDoc();
     window.dispatchEvent(new CustomEvent('monthly-reads-account-changed', {
-      detail: { email: currentUser?.email || null, synced: Boolean(lastSyncedAt) },
+      detail: { email: currentUser?.email || null, synced: Boolean(lastSyncedAt), tier: currentUserDoc?.tier || 'free' },
     }));
   }
 
@@ -242,6 +467,39 @@
     const authStatus = document.getElementById('accountAuthStatus');
     const syncNowBtn = document.getElementById('syncNowBtn');
     const signOutBtn = document.getElementById('signOutBtn');
+    const accountTabButtons = document.querySelectorAll('[data-account-tab]');
+    const profileForm = document.getElementById('accountProfileForm');
+
+    function setAccountTab(tab) {
+      activeAccountTab = tab;
+      accountTabButtons.forEach((btn) => {
+        const active = btn.dataset.accountTab === tab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+      document.querySelectorAll('.account-section').forEach((sec) => {
+        sec.hidden = sec.id !== `accountTab-${tab}`;
+      });
+    }
+
+    accountTabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => setAccountTab(btn.dataset.accountTab));
+    });
+
+    document.querySelectorAll('[data-survey-group] [data-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const active = !chip.classList.contains('active');
+        chip.classList.toggle('active', active);
+        chip.setAttribute('aria-pressed', String(active));
+      });
+    });
+
+    if (profileForm) {
+      profileForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveUserProfile();
+      });
+    }
 
     function setAuthMode(mode) {
       authMode = mode;
@@ -345,6 +603,7 @@
     }
 
     setAuthMode('signin');
+    setAccountTab(activeAccountTab);
     updateAccountUI();
 
     if (isConfigured()) {
@@ -354,9 +613,13 @@
           firebaseModules.authMod.onAuthStateChanged(auth, (user) => {
             const changed = currentUser?.uid !== user?.uid;
             currentUser = user || null;
-            if (!currentUser) lastSyncedAt = null;
+            if (!currentUser) {
+              lastSyncedAt = null;
+              currentUserDoc = structuredClone(DEFAULT_USER_DOC);
+            }
             updateAccountUI();
             if (currentUser && changed) {
+              loadUserProfile();
               syncAllLibrary();
             }
           });
@@ -371,6 +634,8 @@
     bind: bindAccount,
     isConfigured,
     getUser: () => currentUser,
+    getProfile: () => structuredClone(currentUserDoc),
+    getTier: () => currentUserDoc?.tier || 'free',
     syncRead: syncReadToCloud,
     syncReads: syncReadsToCloud,
     deleteRead: deleteReadFromCloud,

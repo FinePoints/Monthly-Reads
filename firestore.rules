@@ -2,6 +2,18 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    // User profile, reading preferences survey, privacy settings, and tier flag.
+    // Users can create/update their own profile, but cannot self-upgrade their tier.
+    match /users/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && (!('tier' in request.resource.data) || request.resource.data.tier == 'free');
+      allow update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.tier == resource.data.tier;
+    }
+
     // Each signed-in user can only read and write their own Reading Library books.
     match /users/{userId}/reads/{readId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;

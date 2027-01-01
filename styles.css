@@ -1663,6 +1663,69 @@ body:has(.install-banner:not([hidden])) .app-update {
   word-break: break-word;
 }
 
+.account-dialog {
+  max-width: 520px;
+}
+
+.account-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tier-badge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  border: 1px solid var(--border-strong);
+}
+
+.tier-badge.is-plus {
+  background: rgba(212, 165, 179, 0.2);
+  color: var(--accent-strong);
+  border-color: var(--accent);
+}
+
+.tier-badge[hidden],
+.account-signed-in[hidden],
+.account-section[hidden] {
+  display: none;
+}
+
+.account-signed-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-subtabs {
+  margin: 0;
+}
+
+.account-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.survey-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 @media print {
   @page { margin: 14mm; }
 
