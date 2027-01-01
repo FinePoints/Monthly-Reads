@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="7c0d2c97485576c5" />
+  <meta name="monthly-reads-version" content="a18badae1293c587" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=3218d3a3e90f99f0" />
+  <link rel="stylesheet" href="styles.css?v=7ec96f488579f0a6" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -414,13 +414,14 @@
         </section>
 
         <section class="library-view" id="libraryCommunity" aria-label="Social and community" hidden>
-          <p class="muted-hint">Groups, challenges, follows, and giveaways are saved on this device.</p>
           <div class="pill-row community-subtabs">
             <button type="button" class="pill active" data-community-view="buddy" aria-pressed="true">Buddy Reads</button>
+            <button type="button" class="pill" data-community-view="shared" aria-pressed="false">Shared Groups</button>
             <button type="button" class="pill" data-community-view="clubs" aria-pressed="false">Book Clubs</button>
             <button type="button" class="pill" data-community-view="challenges" aria-pressed="false">Challenges</button>
             <button type="button" class="pill" data-community-view="giveaways" aria-pressed="false">Follows &amp; Giveaways</button>
           </div>
+          <p class="muted-hint" id="communityStorage">Saved on this device. Use Shared Groups to read with others.</p>
           <div id="communityContent"></div>
         </section>
       </div>
@@ -489,16 +490,57 @@
       </section>
       <form id="readDetailsForm" class="project-form">
         <div class="isbn-lookup-box">
-          <label for="detailsIsbnLookup" class="group-label">Auto-fill by Title, Author, or ISBN</label>
+          <div class="book-search-heading">
+            <label for="detailsIsbnLookup">Find a book</label>
+            <button type="button" id="detailsScanBtn" class="btn btn-ghost btn-sm" aria-haspopup="dialog">Scan ISBN</button>
+          </div>
           <div class="search-bar">
-            <input type="text" id="detailsIsbnLookup" maxlength="200" placeholder="Title, author, or ISBN (e.g. Fourth Wing)" autocomplete="off" />
-            <button type="button" id="lookupIsbnBtn" class="btn btn-secondary btn-sm">Find Book</button>
+            <input type="search" id="detailsIsbnLookup" maxlength="200" placeholder="Title, author, or ISBN" autocomplete="off" enterkeyhint="search" />
+            <button type="button" id="lookupIsbnBtn" class="btn btn-secondary btn-sm">Search</button>
           </div>
           <p id="detailsIsbnStatus" class="muted-hint" role="status"></p>
           <div id="detailsBookResults" class="details-book-results" hidden></div>
         </div>
-        <label>Title <input name="title" required maxlength="300" placeholder="Book title" /></label>
-        <label>Author(s) <input name="author" maxlength="300" placeholder="Author name (comma-separated for multiple)" /></label>
+        <div class="book-identity">
+          <button type="button" id="detailsCoverBtn">
+            <img id="detailsCoverPreview" alt="" hidden />
+            <span id="detailsCoverName">+ Cover</span>
+          </button>
+          <input type="file" id="detailsCoverInput" accept="image/*" hidden />
+          <label>Title <input name="title" required maxlength="300" placeholder="Book title" /></label>
+          <label>Author(s) <input name="author" maxlength="300" placeholder="Author name" /></label>
+        </div>
+        <div class="project-fields">
+          <label>Shelf status
+            <select name="readingStatus">
+              <option value="read">Read</option>
+              <option value="currently_reading">Currently Reading</option>
+              <option value="to_read">Want to Read</option>
+              <option value="dnf">Did Not Finish</option>
+            </select>
+          </label>
+          <label id="upNextRankLabel">Up Next rank
+            <input name="upNextRank" type="number" min="1" max="999" placeholder="e.g. 1" />
+          </label>
+        </div>
+        <div class="project-fields">
+          <label>Date started<input name="startedOn" type="date" /></label>
+          <label><span id="readDateLabel">Date finished</span><input name="finishedOn" type="date" /></label>
+        </div>
+        <div id="dnfFieldsGroup" class="project-form" hidden>
+          <div class="project-fields">
+            <label>Stopped at
+              <input name="dnfStopValue" type="number" min="0" max="20000" placeholder="e.g. 40" />
+            </label>
+            <label>Unit
+              <select name="dnfStopUnit">
+                <option value="percent">% percent</option>
+                <option value="page">page</option>
+              </select>
+            </label>
+          </div>
+          <label id="dnfReasonLabel">Private DNF reason <textarea name="dnfReason" rows="2" maxlength="1000"></textarea></label>
+        </div>
         <div class="project-fields">
           <label>Star rating
             <select name="rating">
@@ -536,48 +578,16 @@
             </select>
           </label>
         </div>
-        <div class="project-fields">
-          <label>Shelf status
-            <select name="readingStatus">
-              <option value="read">Read</option>
-              <option value="currently_reading">Currently Reading</option>
-              <option value="to_read">Want to Read</option>
-              <option value="dnf">Did Not Finish</option>
-            </select>
-          </label>
-          <label id="upNextRankLabel">Up Next rank
-            <input name="upNextRank" type="number" min="1" max="999" placeholder="e.g. 1" />
-          </label>
-        </div>
-        <div class="project-fields">
-          <label>Date started<input name="startedOn" type="date" /></label>
-          <label><span id="readDateLabel">Date finished</span><input name="finishedOn" type="date" /></label>
-        </div>
-        <div id="dnfFieldsGroup" class="project-form" hidden>
-          <div class="project-fields">
-            <label>Stopped at
-              <input name="dnfStopValue" type="number" min="0" max="20000" placeholder="e.g. 40" />
-            </label>
-            <label>Unit
-              <select name="dnfStopUnit">
-                <option value="percent">% percent</option>
-                <option value="page">page</option>
-              </select>
-            </label>
+        <details class="book-meta-details" id="seriesDetails">
+          <summary>Series &amp; book number</summary>
+          <div class="project-form book-meta-body">
+            <label>Series <input name="series" maxlength="200" /></label>
+            <div class="project-fields">
+              <label>Book number <input name="seriesNumber" type="number" min="1" max="999" /></label>
+              <label>Books in series <input name="seriesTotal" type="number" min="1" max="999" /></label>
+            </div>
           </div>
-          <label id="dnfReasonLabel">Private DNF reason <textarea name="dnfReason" rows="2" maxlength="1000"></textarea></label>
-        </div>
-        <label>Series <input name="series" maxlength="200" /></label>
-        <div class="project-fields">
-          <label>Book number <input name="seriesNumber" type="number" min="1" max="999" /></label>
-          <label>Books in series <input name="seriesTotal" type="number" min="1" max="999" /></label>
-        </div>
-        <div class="library-actions">
-          <button type="button" id="detailsCoverBtn" class="btn btn-secondary btn-sm">Upload Cover (optional)</button>
-          <span id="detailsCoverName" class="muted-hint"></span>
-          <input type="file" id="detailsCoverInput" accept="image/*" hidden />
-        </div>
-
+        </details>
         <details class="book-meta-details" id="bookMetaDetails">
           <summary>Edition, Genres, Moods &amp; Description</summary>
           <div class="project-form book-meta-body">
@@ -705,18 +715,29 @@
           </div>
         </details>
 
-        <label>Review <textarea name="review" rows="2" maxlength="5000" placeholder="Your review of this book"></textarea></label>
-        <label>Custom tags <input name="tags" maxlength="300" placeholder="Comma-separated (e.g. book-club, favorites, slow-burn)" /></label>
-        <label>Private notes <textarea name="notes" rows="2" maxlength="5000"></textarea></label>
+        <details class="book-meta-details" id="notesDetails">
+          <summary>Review, tags &amp; private notes</summary>
+          <div class="project-form book-meta-body">
+            <label>Review <textarea name="review" rows="2" maxlength="5000" placeholder="Your review of this book"></textarea></label>
+            <label>Custom tags <input name="tags" maxlength="300" placeholder="Comma-separated (e.g. book-club, favorites, slow-burn)" /></label>
+            <label>Private notes <textarea name="notes" rows="2" maxlength="5000"></textarea></label>
+          </div>
+        </details>
         <div class="project-fields">
           <label class="toggle-row"><input name="owned" type="checkbox" /> Owned</label>
           <label class="toggle-row"><input name="reread" type="checkbox" /> Would reread</label>
         </div>
-        <p id="readDetailsStatus" class="muted-hint" role="status"></p>
-        <div class="library-actions">
-          <button type="submit" id="saveReadDetailsBtn" class="btn btn-primary">Save Details</button>
-          <button type="button" id="closeReadDetailsBtn" class="btn btn-secondary">Cancel</button>
-        </div>
+        <footer class="book-save">
+          <div id="bookDuplicate" hidden>
+            <span role="status"></span>
+            <button type="button" class="btn btn-secondary btn-sm">Open existing</button>
+          </div>
+          <p id="readDetailsStatus" class="muted-hint" role="status"></p>
+          <div class="library-actions">
+            <button type="submit" id="saveReadDetailsBtn" class="btn btn-primary">Save Details</button>
+            <button type="button" id="closeReadDetailsBtn" class="btn btn-secondary">Cancel</button>
+          </div>
+        </footer>
       </form>
     </div>
   </dialog>
@@ -967,14 +988,15 @@
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
   <script defer src="js/renderer.js?v=015ceb3397c94b03"></script>
   <script defer src="js/search.js?v=d087203e24328dd7"></script>
-  <script defer src="js/isbn-scanner.js?v=41d18052938020d2"></script>
+  <script defer src="js/isbn-scanner.js?v=8c35b903531a82fd"></script>
   <script defer src="js/reports.js?v=e2c95ccaa211f87f"></script>
   <script defer src="js/reading-import.js?v=19a63384b9df7066"></script>
   <script defer src="js/cover-finder.js?v=5601f64f9b484cc0"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
-  <script defer src="js/account.js?v=2ccb9c9164fc70fd"></script>
-  <script defer src="js/community.js?v=32fbcadbd133a45a"></script>
-  <script defer src="js/library.js?v=beb1c9240f42dc3e"></script>
+  <script defer src="js/account.js?v=e076012a0ed8e8d8"></script>
+  <script defer src="js/shared-groups.js?v=b8288a69425749d8"></script>
+  <script defer src="js/community.js?v=98fbf2b61ca4c87d"></script>
+  <script defer src="js/library.js?v=6aa4948ebf54d495"></script>
   <script defer src="js/projects.js?v=19974c396aec2343"></script>
   <script defer src="js/app.js?v=a018d6a4c1788810"></script>
 </body>

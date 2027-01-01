@@ -752,6 +752,7 @@
   }
 
   window.WrapUp.account = {
+    groupSession: () => currentUser && db ? { uid: currentUser.uid, db, api: firebaseModules.fsMod } : null,
     bind: bindAccount,
     isConfigured,
     getUser: () => currentUser,

@@ -572,7 +572,6 @@
     let pendingProgressLogs = [];
     let savingReread = false;
     let savingDetails = false;
-    let detailsRevision = 0;
     let lookupRevision = 0;
     const detailsCoverBtn = document.getElementById('detailsCoverBtn');
     const detailsCoverInput = document.getElementById('detailsCoverInput');
@@ -893,6 +892,10 @@
       if (dnfGroup) dnfGroup.hidden = !dnf;
       const upNextLabel = document.getElementById('upNextRankLabel');
       if (upNextLabel) upNextLabel.hidden = val !== 'to_read';
+      detailsForm.elements.upNextRank.disabled = val !== 'to_read';
+      detailsForm.elements.dnfStopValue.disabled = !dnf;
+      detailsForm.elements.finishedOn.closest('label').hidden = !dnf && val !== 'read';
+      detailsForm.elements.startedOn.closest('label').hidden = val === 'to_read';
       document.getElementById('readDateLabel').textContent = dnf ? 'Date stopped' : 'Date finished';
     }
 
@@ -1048,7 +1051,7 @@
       renderContentWarnings();
     }
 
-    function normalizeWarningText(value) {
+    function normalizeBookText(value) {
       return String(value || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
     }
 
@@ -1058,8 +1061,8 @@
     }
 
     function warningBookIdentity(read) {
-      const title = normalizeWarningText(read?.title);
-      const author = normalizeWarningText(read?.author || read?.authors?.[0]);
+      const title = normalizeBookText(read?.title);
+      const author = normalizeBookText(read?.author || read?.authors?.[0]);
       if (title && author) return JSON.stringify([title, author]);
       const isbn = read?.isbn || read?.edition?.isbn;
       return isbn ? 'isbn:' + isbn : '';
@@ -1122,7 +1125,7 @@
           keep.textContent = 'Add to Book';
           keep.setAttribute('aria-label', `Add ${warning.label} to this book`);
           const alreadyAdded = () => pendingContentWarnings.some((existing) =>
-            normalizeWarningText(existing.label) === normalizeWarningText(warning.label) && existing.severity === warning.severity);
+            normalizeBookText(existing.label) === normalizeBookText(warning.label) && existing.severity === warning.severity);
           keep.disabled = alreadyAdded();
           keep.addEventListener('click', () => {
             if (!isCurrent()) return;
@@ -1161,7 +1164,7 @@
       shareWarningBtn.disabled = true;
       try {
         const [bookKey, id] = await Promise.all([
-          warningKey(identity), warningKey(JSON.stringify([normalizeWarningText(label), severity])),
+          warningKey(identity), warningKey(JSON.stringify([normalizeBookText(label), severity])),
         ]);
         if (!isCurrent()) return;
         const voted = await account.voteForSharedWarning(bookKey, id, { label, severity });
@@ -1294,7 +1297,6 @@
     }
 
     function openReadDetails(read, defaultStatus = 'read') {
-      detailsRevision++;
       lookupRevision++;
       lookupIsbnBtn.disabled = false;
       editingRead = read;
@@ -1305,7 +1307,15 @@
       pendingDetailsCover = '';
       detailsForm.reset();
       if (detailsCoverInput) detailsCoverInput.value = '';
-      if (detailsCoverName) detailsCoverName.textContent = read?.image ? 'Current cover kept' : '';
+      coverReader?.abort();
+      coverReader = null;
+      manualCover = false;
+      showCover(read?.image);
+      catalogFields.clear();
+      catalogGenres.clear();
+      document.getElementById('seriesDetails').open = false;
+      document.getElementById('notesDetails').open = false;
+      clearDuplicate();
       if (detailsIsbnLookup) detailsIsbnLookup.value = read?.isbn || read?.edition?.isbn || '';
       if (detailsIsbnStatus) detailsIsbnStatus.textContent = '';
       if (detailsBookResults) {
@@ -1380,7 +1390,8 @@
       rereadStatus.textContent = '';
       renderRereads(read);
       syncReadStatus();
-      detailsDialog.showModal();
+      if (!detailsDialog.open) detailsDialog.showModal();
+      detailsDialog.scrollTop = 0;
     }
 
     function render() {
@@ -1420,7 +1431,7 @@
       const filterCount = Number(readStatus.value !== 'finished') + Number(starsFilter.value !== '') + Number(spiceFilter.value !== '');
       filters.querySelector('summary').textContent = filterCount ? `Filters (${filterCount})` : 'Filters';
       resultsStatus.textContent = !reads.length
-        ? 'Your library is empty. Download a wrap-up to save its reads here.'
+        ? 'Add your first book, import a reading list, or download a wrap-up to start your library.'
         : visible.length
           ? `${visible.length} ${visible.length === 1 ? 'read' : 'reads'} · Saved on this device`
           : 'No matching reads.';
@@ -1592,59 +1603,121 @@
     for (const control of [readStatus, starsFilter, spiceFilter]) control.addEventListener('change', render);
     document.getElementById('addBookBtn').addEventListener('click', () => openReadDetails(null, 'read'));
     document.getElementById('addDnfBtn').addEventListener('click', () => openReadDetails(null, 'dnf'));
-    if (detailsCoverBtn && detailsCoverInput) {
-      detailsCoverBtn.addEventListener('click', () => detailsCoverInput.click());
-      detailsCoverInput.addEventListener('change', () => {
-        const file = detailsCoverInput.files[0];
-        if (!file || !file.type.startsWith('image/')) return;
-        const revision = detailsRevision;
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (!detailsDialog.open || revision !== detailsRevision) return;
-          pendingDetailsCover = String(reader.result || '');
-          if (detailsCoverName) detailsCoverName.textContent = file.name;
-        };
-        reader.readAsDataURL(file);
-      });
+    const duplicateBox = document.getElementById('bookDuplicate');
+    let duplicateRead;
+    function clearDuplicate() {
+      duplicateRead = null;
+      duplicateBox.hidden = true;
+      if (!editingRead) saveReadDetailsBtn.textContent = 'Add to Library';
     }
+
+    function findDuplicate(fields) {
+      const title = normalizeBookText(fields.title);
+      const author = normalizeBookText(fields.author);
+      const isbnMatch = fields.isbn && reads.find((read) =>
+        (read.isbn || read.edition?.isbn || '').replace(/[-\s]/g, '').toUpperCase() === fields.isbn);
+      return isbnMatch || reads.find((read) => title === normalizeBookText(read.title)
+        && author === normalizeBookText(read.author || read.authors?.join(', ')));
+    }
+
+    duplicateBox.querySelector('button').addEventListener('click', () => openReadDetails(duplicateRead));
+    detailsForm.addEventListener('input', (event) => {
+      if (['title', 'author', 'isbn'].includes(event.target.name)) clearDuplicate();
+      detailsStatus.textContent = '';
+    });
+
+    const coverPreview = document.getElementById('detailsCoverPreview');
+    let coverReader;
+    let manualCover = false;
+    function showCover(src) {
+      coverPreview.hidden = !src;
+      if (src) coverPreview.src = src;
+      else coverPreview.removeAttribute('src');
+      detailsCoverName.textContent = src ? 'Change' : '+ Cover';
+      detailsCoverBtn.setAttribute('aria-label', src ? 'Change book cover' : 'Upload book cover');
+    }
+
+    coverPreview.addEventListener('error', () => {
+      if (!coverPreview.hasAttribute('src')) return;
+      pendingDetailsCover = '';
+      manualCover = false;
+      showCover('');
+      detailsStatus.textContent = 'Cover unavailable. Upload a cover or save without one.';
+    });
+    detailsCoverBtn.addEventListener('click', () => detailsCoverInput.click());
+    detailsCoverInput.addEventListener('change', () => {
+      const file = detailsCoverInput.files[0];
+      detailsCoverInput.value = '';
+      if (!file || !file.type.startsWith('image/')) return;
+      coverReader?.abort();
+      const reader = coverReader = new FileReader();
+      reader.onload = () => {
+        if (!detailsDialog.open || reader !== coverReader) return;
+        pendingDetailsCover = String(reader.result || '');
+        manualCover = true;
+        showCover(pendingDetailsCover);
+      };
+      reader.onerror = () => { detailsStatus.textContent = 'Could not read this cover. Try another image.'; };
+      reader.readAsDataURL(file);
+    });
+
+    // Undo only values supplied by the previous result, preserving unrelated reader edits.
+    const catalogFields = new Map();
+    const catalogGenres = new Set();
     function applyBookMetadataToForm(book) {
-      if (!book) return;
-      if (book.title) detailsForm.elements.title.value = book.title;
-      if (book.author) detailsForm.elements.author.value = book.author;
-      if (book.description && detailsForm.elements.description) detailsForm.elements.description.value = book.description;
-      if (book.isbn && detailsForm.elements.isbn) detailsForm.elements.isbn.value = book.isbn;
-      if (book.totalPages && detailsForm.elements.totalPages) {
-        detailsForm.elements.totalPages.value = String(book.totalPages);
-        if (detailsForm.elements.editionFormat && !detailsForm.elements.editionFormat.value) {
-          detailsForm.elements.editionFormat.value = book.format || 'print';
-          syncEditionFormatFields();
+      clearDuplicate();
+      detailsStatus.textContent = '';
+      for (const [input, { before, filled }] of catalogFields) {
+        if (input.value === filled) input.value = before;
+      }
+      catalogFields.clear();
+      const values = {
+        title: book.title, author: book.author, description: book.description,
+        isbn: book.isbn, totalPages: book.totalPages,
+        editionFormat: book.format || (book.totalPages ? 'print' : ''),
+      };
+      for (const [name, value] of Object.entries(values)) {
+        const input = detailsForm.elements[name];
+        if (!value || (name === 'editionFormat' && input.value)) continue;
+        const before = input.value;
+        input.value = value;
+        catalogFields.set(input, { before, filled: input.value });
+      }
+      syncEditionFormatFields();
+      for (const chip of catalogGenres) {
+        chip.classList.remove('active');
+        chip.setAttribute('aria-pressed', 'false');
+      }
+      catalogGenres.clear();
+      detailsForm.querySelectorAll('[data-book-chip-group="genres"] [data-book-chip]').forEach((chip) => {
+        if (book.genres?.includes(chip.dataset.bookChip) && !chip.classList.contains('active')) {
+          catalogGenres.add(chip);
+          chip.classList.add('active');
+          chip.setAttribute('aria-pressed', 'true');
         }
+      });
+      if (!manualCover) {
+        pendingDetailsCover = book.cover || book.thumb || '';
+        showCover(pendingDetailsCover || editingRead?.image);
       }
-      if (book.genres?.length) {
-        const matched = new Set(book.genres);
-        detailsForm.querySelectorAll('[data-book-chip-group="genres"] [data-book-chip]').forEach((btn) => {
-          if (matched.has(btn.dataset.bookChip)) {
-            btn.classList.add('active');
-            btn.setAttribute('aria-pressed', 'true');
-          }
-        });
-      }
-      if (book.cover) {
-        pendingDetailsCover = book.cover;
-        if (detailsCoverName) detailsCoverName.textContent = 'Cover found from search';
-      }
-      const metaDetails = document.getElementById('bookMetaDetails');
-      if (metaDetails && (book.description || book.totalPages || book.genres?.length || book.isbn)) metaDetails.open = true;
-      if (detailsBookResults) {
-        detailsBookResults.hidden = true;
-        detailsBookResults.replaceChildren();
-      }
-      if (detailsIsbnStatus) {
-        detailsIsbnStatus.textContent = `Auto-filled “${book.title || book.isbn}”`
-          + (book.author ? ` by ${book.author}` : '')
-          + (book.totalPages ? ` · ${book.totalPages} pp` : '') + '.';
-      }
+      detailsBookResults.hidden = true;
+      detailsBookResults.replaceChildren();
+      detailsIsbnStatus.textContent = 'Details filled in. Review before saving.';
     }
+
+    document.getElementById('detailsScanBtn').addEventListener('click', () => {
+      window.WrapUp.scanISBN((isbn) => {
+        detailsIsbnLookup.value = isbn;
+        runDetailsIsbnLookup();
+      });
+    });
+    detailsIsbnLookup.addEventListener('input', () => {
+      lookupRevision++;
+      lookupIsbnBtn.disabled = false;
+      detailsBookResults.hidden = true;
+      detailsBookResults.replaceChildren();
+      detailsIsbnStatus.textContent = '';
+    });
 
     async function runDetailsIsbnLookup() {
       const raw = (detailsIsbnLookup?.value || '').trim();
@@ -1770,6 +1843,7 @@
     detailsForm.elements.editionFormat?.addEventListener('change', syncEditionFormatFields);
     detailsForm.querySelectorAll('[data-book-chip-group] [data-book-chip]').forEach((chip) => {
       chip.addEventListener('click', () => {
+        catalogGenres.delete(chip);
         const active = !chip.classList.contains('active');
         chip.classList.toggle('active', active);
         chip.setAttribute('aria-pressed', String(active));
@@ -1803,6 +1877,7 @@
       for (const key of ['author', 'startedOn', 'finishedOn', 'series', 'notes', 'description', 'review']) {
         fields[key] = String(form.get(key) || '').trim();
       }
+      if (readingStatus === 'to_read') fields.startedOn = '';
       if (['to_read', 'currently_reading'].includes(readingStatus)) fields.finishedOn = '';
       if (fields.startedOn && fields.finishedOn && fields.startedOn > fields.finishedOn) {
         detailsStatus.textContent = 'The end date must be on or after the start date.';
@@ -1825,6 +1900,7 @@
         fields.dnfStopValue = 0;
       }
       if (fields.seriesTotal && fields.seriesNumber > fields.seriesTotal) {
+        document.getElementById('seriesDetails').open = true;
         detailsStatus.textContent = 'Book number is higher than the series total.';
         return;
       }
@@ -1838,6 +1914,20 @@
       const cleanIsbn = String(form.get('isbn') || '').replace(/[-\s]/g, '').toUpperCase();
       if (/^(?:\d{13}|\d{9}[\dX])$/.test(cleanIsbn)) fields.isbn = cleanIsbn;
 
+      if (!readId) {
+        const match = findDuplicate(fields);
+        if (match && duplicateRead?.id !== match.id) {
+          duplicateRead = match;
+          duplicateBox.hidden = false;
+          duplicateBox.querySelector('span').textContent = 'This book is already in your library.';
+          saveReadDetailsBtn.textContent = 'Add anyway';
+          return;
+        }
+      }
+      if (coverReader?.readyState === FileReader.LOADING) {
+        detailsStatus.textContent = 'Cover still loading. Try saving again in a moment.';
+        return;
+      }
       if (pendingDetailsCover) {
         fields.image = pendingDetailsCover;
         fields.coverConfirmed = true;
@@ -1907,7 +1997,7 @@
         if (savedRecord) window.WrapUp.account?.syncRead(savedRecord);
         detailsDialog.close();
         readStatus.value = fields.readingStatus === 'read' ? 'finished' : fields.readingStatus;
-        if (fields.finishedOn && monthPicker.value !== fields.finishedOn.slice(0, 7)) monthPicker.value = '';
+        if (monthPicker.value !== fields.finishedOn.slice(0, 7)) monthPicker.value = '';
         if (!readId) {
           search.value = '';
           starsFilter.value = '';

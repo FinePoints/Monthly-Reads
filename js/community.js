@@ -583,7 +583,20 @@
       return wrap;
     }
 
+    let sessionUid;
+    window.addEventListener('monthly-reads-account-changed', () => {
+      const uid = window.WrapUp.account.getUser()?.uid;
+      if (activeSubView === 'shared' && uid !== sessionUid) render();
+    });
+
     function render() {
+      document.getElementById('communityStorage').hidden = activeSubView === 'shared';
+      if (activeSubView === 'shared') {
+        const session = window.WrapUp.account.groupSession();
+        sessionUid = session?.uid;
+        window.WrapUp.renderSharedGroups(container, session, currentHandle);
+        return;
+      }
       if (activeSubView === 'clubs') container.replaceChildren(renderBookClubs());
       else if (activeSubView === 'challenges') container.replaceChildren(renderChallenges());
       else if (activeSubView === 'giveaways') container.replaceChildren(renderFollowsAndGiveaways());

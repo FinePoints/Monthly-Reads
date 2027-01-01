@@ -28,6 +28,7 @@
     const photoInput = document.getElementById('isbnPhotoInput');
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d', { willReadFrequently: true });
+    let handleISBN = onISBN;
     let stream;
     let timer;
     let revision = 0;
@@ -78,7 +79,7 @@
     function found(isbn) {
       stop();
       dialog.close();
-      onISBN(isbn);
+      handleISBN(isbn);
     }
 
     function cameraUnavailable() {
@@ -136,10 +137,12 @@
       }
     }
 
-    document.getElementById('scanIsbnBtn').addEventListener('click', () => {
+    window.WrapUp.scanISBN = (callback = onISBN) => {
+      handleISBN = callback;
       dialog.showModal();
       startCamera();
-    });
+    };
+    document.getElementById('scanIsbnBtn').addEventListener('click', () => window.WrapUp.scanISBN());
     retry.addEventListener('click', startCamera);
     document.getElementById('scanIsbnPhotoBtn').addEventListener('click', () => photoInput.click());
     photoInput.addEventListener('change', async () => {
