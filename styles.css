@@ -1481,12 +1481,6 @@ body:has(.install-banner:not([hidden])) .app-update {
   display: none;
 }
 
-@media (max-width: 379px) {
-  .share-toolbar-btn {
-    display: none;
-  }
-}
-
 .library-cover-button {
   display: grid;
   gap: 6px;

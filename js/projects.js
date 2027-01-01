@@ -106,7 +106,7 @@
       }
     }
 
-    document.getElementById('shareWrapUpBtn').addEventListener('click', () => {
+    document.getElementById('openDownloadBtn').addEventListener('click', () => {
       const settings = getSettings();
       if (!settings) return;
       stars.checked = settings.showRatings;

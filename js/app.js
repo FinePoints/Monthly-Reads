@@ -562,7 +562,7 @@
     archiveFinishedImage(snapshot, 'Downloaded');
   }
 
-  function exportImage(format = 'png') {
+  function exportImage(format) {
     if (!state.customTemplate?.image) {
       showToast('Upload a template image first!');
       return;
@@ -845,7 +845,7 @@
     window.WrapUp.bindSharing({
       getSettings: () => {
         if (state.customTemplate?.image) return state;
-        showToast('Choose a template before sharing.');
+        showToast('Choose a template before downloading.');
         return null;
       },
       prepare: (visibility) => prepareFinishedImage('png', visibility),
@@ -1194,7 +1194,6 @@
           const action = btn.dataset.menuAction;
           if (action === 'upload-template') triggerTemplateUpload();
           else if (action === 'export-jpg') exportImage('jpg');
-          else if (action === 'share-wrap-up') document.getElementById('shareWrapUpBtn').click();
           else if (action === 'save-template') document.getElementById('saveTemplateBtn').click();
           else if (action === 'clear-all') document.getElementById('clearAllBtn').click();
         });
@@ -1253,7 +1252,6 @@
       }
     });
 
-    document.getElementById('exportPngBtn').addEventListener('click', () => exportImage('png'));
     document.getElementById('exportJpgBtn').addEventListener('click', () => exportImage('jpg'));
 
     window.addEventListener('resize', syncOverlayBounds);
