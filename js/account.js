@@ -44,7 +44,8 @@
   let db = null;
   let currentUser = null;
   let currentUserDoc = structuredClone(DEFAULT_USER_DOC);
-  let syncInFlight = false;
+  let syncInFlight = null;
+  let syncError = '';
   let libraryBridge = null;
   let lastSyncedAt = null;
   let authMode = 'signin'; // 'signin' | 'signup'
@@ -114,7 +115,7 @@
     }
   }
 
-  async function serializeReadForCloud(read) {
+  async function serializeReadForCloud(read, uid) {
     const clean = {};
     for (const [key, value] of Object.entries(read)) {
       if (value !== undefined) clean[key] = value;
@@ -122,6 +123,15 @@
     if (clean.image) {
       clean.image = await compressDataUrlForCloud(clean.image);
     }
+    async function compactEdition(edition) {
+      const { coverImage, ...metadata } = edition;
+      if (!coverImage || coverImage === read.image) return metadata;
+      const cover = await compressDataUrlForCloud(coverImage);
+      return cover ? { ...metadata, coverImage: cover } : metadata;
+    }
+    if (clean.edition) clean.edition = await compactEdition(clean.edition);
+    if (Array.isArray(clean.editions)) clean.editions = await Promise.all(clean.editions.map(compactEdition));
+    clean.userId = uid;
     clean.updatedAt = clean.updatedAt || clean.savedAt || Date.now();
     return clean;
   }
@@ -273,13 +283,14 @@
   }
 
   async function loadUserProfile() {
-    if (!currentUser) {
+    const user = currentUser;
+    if (!user) {
       currentUserDoc = structuredClone(DEFAULT_USER_DOC);
       syncProfileFormFromDoc();
       return;
     }
 
-    const cached = loadCachedProfile(currentUser.uid);
+    const cached = loadCachedProfile(user.uid);
     if (cached) {
       currentUserDoc = cached;
       syncProfileFormFromDoc();
@@ -288,21 +299,23 @@
     if (!db || !firebaseModules) return;
     try {
       const { doc, getDoc, setDoc } = firebaseModules.fsMod;
-      const ref = doc(db, 'users', currentUser.uid);
+      const ref = doc(db, 'users', user.uid);
       const snap = await getDoc(ref);
+      if (currentUser?.uid !== user.uid) return;
       if (snap.exists()) {
-        currentUserDoc = normalizeUserDoc({ ...snap.data(), email: currentUser.email });
+        currentUserDoc = normalizeUserDoc({ ...snap.data(), email: user.email });
       } else {
         currentUserDoc = normalizeUserDoc({
           ...DEFAULT_USER_DOC,
-          email: currentUser.email || '',
+          email: user.email || '',
           tier: 'free',
           createdAt: Date.now(),
           updatedAt: Date.now(),
         });
         await setDoc(ref, currentUserDoc);
       }
-      saveCachedProfile(currentUser.uid, currentUserDoc);
+      if (currentUser?.uid !== user.uid) return;
+      saveCachedProfile(user.uid, currentUserDoc);
       syncProfileFormFromDoc();
       window.dispatchEvent(new CustomEvent('monthly-reads-profile-changed', {
         detail: structuredClone(currentUserDoc),
@@ -321,12 +334,15 @@
       updatedAt: Date.now(),
     });
     if (currentUser) {
-      saveCachedProfile(currentUser.uid, currentUserDoc);
+      const uid = currentUser.uid;
+      const changes = { goals: currentUserDoc.goals, streak: currentUserDoc.streak, updatedAt: currentUserDoc.updatedAt };
+      saveCachedProfile(uid, currentUserDoc);
       syncProfileFormFromDoc();
       try {
         await ensureFirebase();
+        if (currentUser?.uid !== uid) return;
         const { doc, setDoc } = firebaseModules.fsMod;
-        await setDoc(doc(db, 'users', currentUser.uid), currentUserDoc, { merge: true });
+        await setDoc(doc(db, 'users', uid), changes, { merge: true });
       } catch (err) {
         console.warn('Goals/streak cloud sync failed:', err);
       }
@@ -336,10 +352,12 @@
   async function saveUserProfile() {
     const profileStatus = document.getElementById('accountProfileStatus');
     const saveBtn = document.getElementById('saveProfileBtn');
-    if (!currentUser) return;
+    const uid = currentUser?.uid;
+    if (!uid) return;
 
     currentUserDoc = readProfileFormIntoDoc();
-    saveCachedProfile(currentUser.uid, currentUserDoc);
+    const profile = currentUserDoc;
+    saveCachedProfile(uid, profile);
     syncProfileFormFromDoc();
 
     if (saveBtn) saveBtn.disabled = true;
@@ -347,19 +365,21 @@
 
     try {
       await ensureFirebase();
+      if (currentUser?.uid !== uid) return;
       const { doc, setDoc } = firebaseModules.fsMod;
-      const ref = doc(db, 'users', currentUser.uid);
-      await setDoc(ref, currentUserDoc, { merge: true });
+      const ref = doc(db, 'users', uid);
+      await setDoc(ref, profile, { merge: true });
+      if (currentUser?.uid !== uid) return;
       if (profileStatus) profileStatus.textContent = 'Profile & preferences saved.';
       window.dispatchEvent(new CustomEvent('monthly-reads-profile-changed', {
         detail: structuredClone(currentUserDoc),
       }));
     } catch (err) {
       console.warn('Profile save failed:', err);
-      if (profileStatus) {
+      if (profileStatus && currentUser?.uid === uid) {
         profileStatus.textContent = err?.code === 'permission-denied'
           ? 'Saved locally. Publish the updated firestore.rules to sync your profile.'
-          : 'Saved on this device. Will sync when online.';
+          : 'Saved on this device. Open your profile to retry saving when online.';
       }
     } finally {
       if (saveBtn) saveBtn.disabled = false;
@@ -400,6 +420,8 @@
         syncStatusEl.textContent = statusMessage;
       } else if (syncInFlight) {
         syncStatusEl.textContent = 'Syncing your library…';
+      } else if (syncError) {
+        syncStatusEl.textContent = syncError;
       } else if (lastSyncedAt) {
         syncStatusEl.textContent = `Synced at ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
       } else if (currentUser) {
@@ -411,44 +433,48 @@
     }
 
     // Update library storage hint if visible
-    syncProfileFormFromDoc();
     window.dispatchEvent(new CustomEvent('monthly-reads-account-changed', {
       detail: { email: currentUser?.email || null, synced: Boolean(lastSyncedAt), tier: currentUserDoc?.tier || 'free' },
     }));
   }
 
   async function syncReadToCloud(read) {
-    if (!currentUser || !db || !firebaseModules || !read?.id) return;
-    try {
-      const { doc, setDoc } = firebaseModules.fsMod;
-      const payload = await serializeReadForCloud(read);
-      await setDoc(doc(db, 'users', currentUser.uid, 'reads', read.id), payload, { merge: true });
-      lastSyncedAt = Date.now();
-      updateAccountUI();
-    } catch (err) {
-      console.warn('Cloud sync failed for read:', err);
-    }
+    if (read?.id && currentUser) await syncReadsToCloud([read]);
   }
 
-  async function syncReadsToCloud(reads) {
-    if (!currentUser || !db || !firebaseModules || !Array.isArray(reads) || !reads.length) return;
+  function reportSyncFailure(uid, error) {
+    if (currentUser?.uid !== uid) return;
+    syncError = error?.code === 'permission-denied'
+      ? 'Cloud sync was denied. Your changes are saved on this device.'
+      : 'Cloud sync failed. Your changes are saved on this device. Try Sync Now.';
+    updateAccountUI(syncError);
+  }
+
+  async function syncReadsToCloud(reads, uid = currentUser?.uid, report = true) {
+    if (!uid || currentUser?.uid !== uid || !db || !firebaseModules || !reads.length) return;
     try {
       const { doc, writeBatch } = firebaseModules.fsMod;
       // Firestore batches support up to 500 writes
       for (let i = 0; i < reads.length; i += 400) {
-        const chunk = reads.slice(i, i + 400);
+        const chunk = reads.slice(i, i + 400).filter((read) => read?.id && (!read.userId || read.userId === uid));
+        if (!chunk.length) continue;
         const batch = writeBatch(db);
         for (const read of chunk) {
-          if (!read?.id) continue;
-          const payload = await serializeReadForCloud(read);
-          batch.set(doc(db, 'users', currentUser.uid, 'reads', read.id), payload, { merge: true });
+          const payload = await serializeReadForCloud(read, uid);
+          batch.set(doc(db, 'users', uid, 'reads', read.id), payload);
         }
+        if (currentUser?.uid !== uid) return;
         await batch.commit();
       }
-      lastSyncedAt = Date.now();
-      updateAccountUI();
+      if (currentUser?.uid === uid) {
+        lastSyncedAt = Date.now();
+        syncError = '';
+        if (report) updateAccountUI();
+      }
     } catch (err) {
       console.warn('Cloud batch sync failed:', err);
+      if (!report) throw err;
+      reportSyncFailure(uid, err);
     }
   }
 
@@ -465,23 +491,29 @@
   }
 
   async function syncAllLibrary() {
-    if (!currentUser || !db || !firebaseModules || !libraryBridge || syncInFlight) return;
-    syncInFlight = true;
+    const uid = currentUser?.uid;
+    if (!uid || !db || !firebaseModules || !libraryBridge || syncInFlight) return;
+    const request = {};
+    const isCurrent = () => currentUser?.uid === uid && syncInFlight === request;
+    syncInFlight = request;
     updateAccountUI('Syncing your books…');
 
     try {
       const { collection, getDocs } = firebaseModules.fsMod;
-      const snap = await getDocs(collection(db, 'users', currentUser.uid, 'reads'));
+      const snap = await getDocs(collection(db, 'users', uid, 'reads'));
+      if (!isCurrent()) return;
       const cloudReads = [];
       snap.forEach((docSnap) => {
         const data = docSnap.data();
         if (data && data.id) cloudReads.push(data);
       });
 
-      const { toUpload, importedCount, updatedCount } = await libraryBridge.mergeCloudReads(cloudReads);
+      const { toUpload, importedCount, updatedCount } = await libraryBridge.mergeCloudReads(cloudReads, uid, isCurrent);
+      if (!isCurrent()) return;
       if (toUpload.length) {
-        await syncReadsToCloud(toUpload);
+        await syncReadsToCloud(toUpload, uid, false);
       }
+      if (!isCurrent()) return;
 
       lastSyncedAt = Date.now();
       const parts = [];
@@ -491,16 +523,49 @@
       const summary = parts.length
         ? `Synced (${parts.join(', ')}).`
         : 'Your library is up to date.';
-      syncInFlight = false;
+      syncInFlight = null;
+      syncError = '';
       updateAccountUI(summary);
     } catch (err) {
       console.warn('Full library sync failed:', err);
-      syncInFlight = false;
-      const msg = err?.code === 'permission-denied'
-        ? 'Firestore permission denied. Check your Firestore security rules.'
-        : 'Could not sync right now. Your books are still saved on this device.';
-      updateAccountUI(msg);
+      if (!isCurrent()) return;
+      syncInFlight = null;
+      reportSyncFailure(uid, err);
     }
+  }
+
+  async function listSharedWarnings(bookKey) {
+    const uid = currentUser?.uid;
+    if (!uid || !db) throw new Error('Sign in to see community warnings.');
+    const { collection, getDocsFromServer, limit, orderBy, query } = firebaseModules.fsMod;
+    const warnings = collection(db, 'warningBooks', bookKey, 'warnings');
+    const snapshot = await getDocsFromServer(query(warnings, orderBy('votes', 'desc'), limit(25)));
+    if (currentUser?.uid !== uid) return [];
+    return snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id }));
+  }
+
+  async function voteForSharedWarning(bookKey, warningId, warning) {
+    const uid = currentUser?.uid;
+    if (!uid || !db) throw new Error('Sign in to vote.');
+    const { doc, runTransaction, serverTimestamp } = firebaseModules.fsMod;
+    const warningRef = doc(db, 'warningBooks', bookKey, 'warnings', warningId);
+    const voteRef = doc(warningRef, 'votes', uid);
+    return runTransaction(db, async (transaction) => {
+      if (currentUser?.uid !== uid) throw new Error('Account changed.');
+      const current = await transaction.get(warningRef);
+      const vote = await transaction.get(voteRef);
+      if (currentUser?.uid !== uid) throw new Error('Account changed.');
+      if (vote.exists()) return false;
+      if (current.exists()) {
+        transaction.update(warningRef, { votes: current.data().votes + 1 });
+      } else if (warning) {
+        transaction.set(warningRef, { label: warning.label, severity: warning.severity, votes: 1, ownerUid: uid });
+      } else {
+        throw new Error('This warning is no longer available.');
+      }
+      transaction.set(voteRef, { createdAt: serverTimestamp() });
+      return true;
+    });
   }
 
   function bindAccount(bridge) {
@@ -666,9 +731,12 @@
           firebaseModules.authMod.onAuthStateChanged(auth, (user) => {
             const changed = currentUser?.uid !== user?.uid;
             currentUser = user || null;
-            if (!currentUser) {
+            if (changed) {
+              syncInFlight = null;
+              syncError = '';
               lastSyncedAt = null;
               currentUserDoc = structuredClone(DEFAULT_USER_DOC);
+              syncProfileFormFromDoc();
             }
             updateAccountUI();
             if (currentUser && changed) {
@@ -694,5 +762,7 @@
     syncReads: syncReadsToCloud,
     deleteRead: deleteReadFromCloud,
     syncAll: syncAllLibrary,
+    listSharedWarnings,
+    voteForSharedWarning,
   };
 })();

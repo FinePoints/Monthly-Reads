@@ -5,86 +5,19 @@
   const MAX_BUDDY_PARTICIPANTS = 10;
   const REACTION_EMOJIS = ['🔥', '❤️', '😭', '🌶️'];
 
-  const DEFAULT_DATA = {
-    buddyReads: [
-      {
-        id: 'br-sample-1',
-        bookTitle: 'Fourth Wing',
-        unit: 'percent',
-        participants: ['@you', '@sarahreads'],
-        myProgress: 25,
-        comments: [
-          {
-            id: 'c-1',
-            author: '@sarahreads',
-            progress: 20,
-            text: 'The parapet scene had my heart racing the entire time!',
-            likes: 2,
-            likedByMe: false,
-            reactions: { '🔥': 2, '❤️': 1 },
-            createdAt: Date.now() - 86400000,
-          },
-          {
-            id: 'c-2',
-            author: '@sarahreads',
-            progress: 65,
-            text: 'Wait until you see what happens at Threshing — absolute perfection!',
-            likes: 1,
-            likedByMe: false,
-            reactions: { '😭': 1 },
-            createdAt: Date.now() - 43200000,
-          },
-        ],
-      },
-    ],
-    bookClubs: [
-      {
-        id: 'bc-sample-1',
-        name: 'After Dark Book Club',
-        bookTitle: 'A Court of Mist and Fury',
-        schedule: 'Fridays · 8:00 PM',
-        checkpoints: [
-          { id: 'cp-1', label: 'Chapters 1–15', done: true },
-          { id: 'cp-2', label: 'Chapters 16–35', done: false },
-          { id: 'cp-3', label: 'Chapters 36–End', done: false },
-        ],
-        poll: {
-          question: 'Next month’s club pick?',
-          options: [
-            { id: 'opt-1', label: 'Iron Flame', votes: 4 },
-            { id: 'opt-2', label: 'Haunting Adeline', votes: 3 },
-            { id: 'opt-3', label: 'Lights Out', votes: 5 },
-          ],
-          votedOptionId: '',
-        },
-      },
-    ],
-    challenges: [
-      {
-        id: 'ch-sample-1',
-        title: '2027 After Dark Challenge',
-        prompts: [
-          { id: 'p-1', label: 'A dark romance with a morally gray MMC', book: '', done: false },
-          { id: 'p-2', label: 'A book over 500 pages', book: '', done: false },
-          { id: 'p-3', label: 'An audiobook listen', book: '', done: false },
-          { id: 'p-4', label: 'A 5-star reread', book: '', done: false },
-        ],
-      },
-    ],
-    following: ['@sarahreads', '@momreadsspice'],
-    giveaways: [
-      {
-        id: 'gw-sample-1',
-        bookTitle: 'Signed Special Edition: Onyx Storm',
-        format: 'Print (Hardcover)',
-        copies: 3,
-        closesOn: '2027-02-14',
-        note: 'US & Canada · Open to all members',
-        entered: false,
-        entries: 42,
-      },
-    ],
-  };
+  const DEFAULT_DATA = { buddyReads: [], bookClubs: [], challenges: [], following: [], giveaways: [] };
+
+  function element(tag, content, className) {
+    const node = document.createElement(tag);
+    node.textContent = content;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function normalizeHandle(value) {
+    const handle = String(value || '').trim().toLowerCase().replace(/^@/, '');
+    return /^[a-z0-9_.-]{1,39}$/.test(handle) ? '@' + handle : '';
+  }
 
   function loadData() {
     try {
@@ -105,7 +38,6 @@
 
   let data = loadData();
   let activeSubView = 'buddy';
-  const revealedComments = new Set();
 
   function saveData() {
     try {
@@ -115,9 +47,7 @@
 
   function currentHandle() {
     const profile = window.WrapUp.account?.getProfile?.();
-    if (profile?.profile?.handle) return profile.profile.handle;
-    if (profile?.profile?.displayName) return '@' + profile.profile.displayName.toLowerCase().replace(/[^a-z0-9]+/g, '');
-    return '@you';
+    return normalizeHandle(profile?.profile?.handle) || '@you';
   }
 
   function formatProgress(val, unit) {
@@ -192,12 +122,10 @@
 
         const head = document.createElement('div');
         head.className = 'community-card-head';
-        head.innerHTML = `
-          <div>
-            <h3 class="community-card-title">${br.bookTitle}</h3>
-            <p class="muted-hint">${br.participants.length} / ${MAX_BUDDY_PARTICIPANTS} participants · ${br.participants.join(', ')}</p>
-          </div>
-        `;
+        const info = document.createElement('div');
+        info.append(element('h3', br.bookTitle, 'community-card-title'),
+          element('p', `${br.participants.length} / ${MAX_BUDDY_PARTICIPANTS} participants · ${br.participants.join(', ')}`, 'muted-hint'));
+        head.append(info);
         const joinBtn = document.createElement('button');
         joinBtn.type = 'button';
         joinBtn.className = 'btn btn-secondary btn-sm';
@@ -223,7 +151,7 @@
         progInput.max = br.unit === 'page' ? '20000' : '100';
         progInput.value = String(br.myProgress || 0);
         progInput.addEventListener('change', () => {
-          br.myProgress = Math.max(0, Math.round(Number(progInput.value) || 0));
+          br.myProgress = Math.min(Number(progInput.max), Math.max(0, Math.round(Number(progInput.value) || 0)));
           saveData();
           render();
         });
@@ -235,13 +163,13 @@
         const commentList = document.createElement('div');
         commentList.className = 'buddy-comments';
         br.comments.forEach((c) => {
-          const locked = c.progress > (br.myProgress || 0) && !revealedComments.has(c.id);
+          const locked = c.progress > (br.myProgress || 0);
           const item = document.createElement('div');
           item.className = 'buddy-comment' + (locked ? ' is-locked' : '');
 
           const meta = document.createElement('div');
           meta.className = 'buddy-comment-meta';
-          meta.innerHTML = `<strong>${c.author}</strong> <span>at ${formatProgress(c.progress, br.unit)}</span>`;
+          meta.append(element('strong', c.author), element('span', `at ${formatProgress(c.progress, br.unit)}`));
           item.append(meta);
 
           if (locked) {
@@ -250,15 +178,7 @@
             const msg = document.createElement('span');
             msg.className = 'muted-hint';
             msg.textContent = `🔒 Spoiler locked until ${formatProgress(c.progress, br.unit)}`;
-            const revealBtn = document.createElement('button');
-            revealBtn.type = 'button';
-            revealBtn.className = 'btn btn-ghost btn-sm';
-            revealBtn.textContent = 'Reveal';
-            revealBtn.addEventListener('click', () => {
-              revealedComments.add(c.id);
-              render();
-            });
-            lockRow.append(msg, revealBtn);
+            lockRow.append(msg);
             item.append(lockRow);
           } else {
             const body = document.createElement('p');
@@ -283,13 +203,19 @@
 
             REACTION_EMOJIS.forEach((emoji) => {
               const count = c.reactions?.[emoji] || 0;
+              const selected = c.myReactions?.includes(emoji) || false;
               const rBtn = document.createElement('button');
               rBtn.type = 'button';
-              rBtn.className = 'pill' + (count > 0 ? ' active' : '');
+              rBtn.className = 'pill' + (selected ? ' active' : '');
+              rBtn.setAttribute('aria-pressed', String(selected));
               rBtn.textContent = count > 0 ? `${emoji} ${count}` : emoji;
               rBtn.addEventListener('click', () => {
                 c.reactions = c.reactions || {};
-                c.reactions[emoji] = (c.reactions[emoji] || 0) + 1;
+                const mine = new Set(c.myReactions || []);
+                if (mine.has(emoji)) mine.delete(emoji);
+                else mine.add(emoji);
+                c.myReactions = [...mine];
+                c.reactions[emoji] = Math.max(0, count + (selected ? -1 : 1));
                 saveData();
                 render();
               });
@@ -325,7 +251,7 @@
           saveData();
           render();
         });
-        card.append(addCommentForm);
+        if (joined) card.append(addCommentForm);
         wrap.append(card);
       });
 
@@ -370,10 +296,8 @@
       data.bookClubs.forEach((club) => {
         const card = document.createElement('article');
         card.className = 'community-card';
-        card.innerHTML = `
-          <h3 class="community-card-title">${club.name}</h3>
-          <p class="muted-hint">Reading <strong>${club.bookTitle}</strong> · 📅 ${club.schedule}</p>
-        `;
+        card.append(element('h3', club.name, 'community-card-title'),
+          element('p', `Reading ${club.bookTitle} · ${club.schedule}`, 'muted-hint'));
 
         // Chapter checkpoints
         const cpHead = document.createElement('span');
@@ -419,13 +343,14 @@
           const pollBox = document.createElement('div');
           pollBox.className = 'club-poll';
           const totalVotes = club.poll.options.reduce((sum, o) => sum + (o.votes || 0), 0);
-          pollBox.innerHTML = `<span class="group-label">Club poll: ${club.poll.question}</span>`;
+          pollBox.append(element('span', club.poll.question, 'group-label'));
           club.poll.options.forEach((opt) => {
             const pct = totalVotes ? Math.round(((opt.votes || 0) / totalVotes) * 100) : 0;
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'poll-option-btn' + (club.poll.votedOptionId === opt.id ? ' voted' : '');
-            btn.innerHTML = `<span>${opt.label}</span><strong>${opt.votes || 0} (${pct}%)</strong>`;
+            btn.append(element('span', opt.label), element('strong', `${opt.votes || 0} (${pct}%)`));
+            btn.setAttribute('aria-pressed', String(club.poll.votedOptionId === opt.id));
             btn.addEventListener('click', () => {
               if (club.poll.votedOptionId === opt.id) return;
               if (club.poll.votedOptionId) {
@@ -440,6 +365,28 @@
             pollBox.append(btn);
           });
           card.append(pollBox);
+        } else {
+          const pollForm = document.createElement('form');
+          pollForm.className = 'project-form';
+          pollForm.innerHTML = `
+            <label>Poll question <input name="question" required maxlength="120" /></label>
+            <label>Poll choices, one per line <textarea name="options" rows="2" required maxlength="800"></textarea></label>
+            <button class="btn btn-secondary btn-sm" type="submit">Create Poll</button>
+            <p class="muted-hint" role="status"></p>
+          `;
+          pollForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const question = pollForm.elements.question.value.trim();
+            const choices = [...new Set(pollForm.elements.options.value.split('\n').map((line) => line.trim()).filter(Boolean))];
+            if (!question || choices.length < 2 || choices.length > 8) {
+              pollForm.querySelector('[role="status"]').textContent = 'Enter a question with 2–8 distinct choices.';
+              return;
+            }
+            club.poll = { question, votedOptionId: '', options: choices.map((label) => ({ id: crypto.randomUUID(), label, votes: 0 })) };
+            saveData();
+            render();
+          });
+          card.append(pollForm);
         }
 
         wrap.append(card);
@@ -483,11 +430,12 @@
         card.className = 'community-card';
         card.innerHTML = `
           <div class="goal-meter-head">
-            <h3 class="community-card-title">${ch.title}</h3>
+            <h3 class="community-card-title"></h3>
             <strong>${doneCount} / ${ch.prompts.length}</strong>
           </div>
           <div class="goal-bar"><div class="goal-bar-fill" style="width:${pct}%"></div></div>
         `;
+        card.querySelector('h3').textContent = ch.title;
         const list = document.createElement('div');
         list.className = 'checklist-stack';
         ch.prompts.forEach((p) => {
@@ -540,13 +488,17 @@
       `;
       followForm.addEventListener('submit', (e) => {
         e.preventDefault();
-        let h = String(new FormData(followForm).get('handle') || '').trim();
-        if (!h) return;
-        if (!h.startsWith('@')) h = '@' + h;
+        const h = normalizeHandle(new FormData(followForm).get('handle'));
+        if (!h) {
+          followForm.elements.handle.setCustomValidity('Use letters, numbers, periods, underscores, or hyphens.');
+          followForm.elements.handle.reportValidity();
+          return;
+        }
         if (!data.following.includes(h)) data.following.unshift(h);
         saveData();
         render();
       });
+      followForm.elements.handle.addEventListener('input', () => followForm.elements.handle.setCustomValidity(''));
       followCard.append(followForm);
 
       const chipRow = document.createElement('div');
@@ -573,22 +525,50 @@
       gwHead.textContent = 'Book Giveaways';
       wrap.append(gwHead);
 
+      const giveawayForm = document.createElement('form');
+      giveawayForm.className = 'community-card project-form';
+      giveawayForm.innerHTML = `
+        <label>Book title <input name="title" required maxlength="200" /></label>
+        <div class="project-fields">
+          <label>Format <input name="format" required maxlength="60" /></label>
+          <label>Copies <input name="copies" type="number" required min="1" max="100" value="1" /></label>
+        </div>
+        <label>Closing date <input name="closesOn" type="date" required /></label>
+        <label>Private note <input name="note" maxlength="200" /></label>
+        <button type="submit" class="btn btn-secondary btn-sm">Track a Giveaway</button>
+      `;
+      giveawayForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const fields = new FormData(giveawayForm);
+        const bookTitle = String(fields.get('title')).trim();
+        const format = String(fields.get('format')).trim();
+        if (!bookTitle || !format) return;
+        data.giveaways.unshift({
+          id: crypto.randomUUID(), bookTitle, format, copies: Number(fields.get('copies')),
+          closesOn: String(fields.get('closesOn')), note: String(fields.get('note')).trim(),
+          entered: false, entries: 0,
+        });
+        saveData();
+        render();
+      });
+      wrap.append(giveawayForm);
+
       data.giveaways.forEach((gw) => {
         const card = document.createElement('article');
         card.className = 'community-card';
         const head = document.createElement('div');
         head.className = 'community-card-head';
-        head.innerHTML = `
-          <div>
-            <h3 class="community-card-title">${gw.bookTitle}</h3>
-            <p class="muted-hint">${gw.format} · ${gw.copies} copies · Closes ${gw.closesOn}</p>
-            <p class="muted-hint">${gw.note} · ${gw.entries} entries</p>
-          </div>
-        `;
+        const info = document.createElement('div');
+        info.append(element('h3', gw.bookTitle, 'community-card-title'),
+          element('p', `${gw.format} · ${gw.copies} copies · Closes ${gw.closesOn}`, 'muted-hint'),
+          element('p', `${gw.note ? gw.note + ' · ' : ''}${gw.entries} entries`, 'muted-hint'));
+        head.append(info);
         const enterBtn = document.createElement('button');
         enterBtn.type = 'button';
         enterBtn.className = gw.entered ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
-        enterBtn.textContent = gw.entered ? 'Entered ✓' : 'Enter Giveaway';
+        const closed = gw.closesOn < window.WrapUp.localDay();
+        enterBtn.disabled = closed;
+        enterBtn.textContent = closed ? 'Closed' : gw.entered ? 'Entered ✓' : 'Mark Entered';
         enterBtn.addEventListener('click', () => {
           gw.entered = !gw.entered;
           gw.entries = Math.max(0, (gw.entries || 0) + (gw.entered ? 1 : -1));

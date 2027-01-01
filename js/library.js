@@ -173,6 +173,7 @@
     if (!ed || typeof ed !== 'object') return null;
     if (!validEditionFormats.includes(ed.format)) return null;
     const result = { format: ed.format };
+    if (typeof ed.id === 'string' && ed.id.trim()) result.id = ed.id.slice(0, 64);
     if (typeof ed.isbn === 'string' && /^(?:\d{13}|\d{9}[\dX])$/i.test(ed.isbn)) result.isbn = ed.isbn;
     if (typeof ed.coverImage === 'string' && validImage(ed.coverImage)) result.coverImage = ed.coverImage;
     if (inRange(ed.totalPages, 20000) && ed.totalPages > 0) result.totalPages = ed.totalPages;
@@ -351,6 +352,7 @@
     let added = 0;
     let skipped = 0;
     let rereadsAdded = 0;
+    let progressAdded = 0;
     await transact('readwrite', (transaction) => {
       for (const storeName of backupStores) {
         const store = transaction.objectStore(storeName);
@@ -365,15 +367,27 @@
           for (const entry of backup[storeName]) {
             const id = images ? entry.backupId : entry.id;
             if (known.has(id)) {
-              if (books && entry.rereadDates?.length) {
+              if (books && (entry.rereadDates?.length || entry.progressLogs?.length)) {
                 const current = known.get(id);
+                if (current.userId && entry.userId && current.userId !== entry.userId) {
+                  skipped++;
+                  continue;
+                }
                 const previous = current.rereadDates || [];
-                const rereadDates = uniqueDates([...previous, ...entry.rereadDates]);
-                if (rereadDates.length > previous.length) {
-                  const updated = { ...current, rereadDates };
+                const rereadDates = uniqueDates([...previous, ...(entry.rereadDates || [])]);
+                const existingLogs = current.progressLogs || [];
+                const logsById = new Map(existingLogs.map((log) => [log.id, log]));
+                for (const log of entry.progressLogs || []) {
+                  if (!logsById.has(log.id)) logsById.set(log.id, log);
+                }
+                const progressLogs = [...logsById.values()].sort((a, b) => b.timestamp - a.timestamp);
+                const restoredLogs = logsById.size - existingLogs.length;
+                if (rereadDates.length > previous.length || restoredLogs) {
+                  const updated = { ...current, rereadDates, progressLogs, updatedAt: Date.now() };
                   store.put(updated);
                   known.set(id, updated);
                   rereadsAdded += rereadDates.length - previous.length;
+                  progressAdded += restoredLogs;
                   continue;
                 }
               }
@@ -406,7 +420,7 @@
         }
       };
     }, [...backupStores, templateStore]);
-    return { added, skipped, rereadsAdded };
+    return { added, skipped, rereadsAdded, progressAdded };
   }
 
   function bindWrapUpImages(refreshShelf) {
@@ -471,6 +485,7 @@
   }
 
   function readMonth(read) {
+    if (['to_read', 'currently_reading'].includes(read.readingStatus)) return '';
     return (read.finishedOn || (read.dateUnknown ? '' : window.WrapUp.localDay(read.savedAt))).slice(0, 7);
   }
 
@@ -556,6 +571,9 @@
     let pendingContentWarnings = [];
     let pendingProgressLogs = [];
     let savingReread = false;
+    let savingDetails = false;
+    let detailsRevision = 0;
+    let lookupRevision = 0;
     const detailsCoverBtn = document.getElementById('detailsCoverBtn');
     const detailsCoverInput = document.getElementById('detailsCoverInput');
     const detailsCoverName = document.getElementById('detailsCoverName');
@@ -565,6 +583,11 @@
     const addCwBtn = document.getElementById('addCwBtn');
     const cwList = document.getElementById('cwList');
     const cwSummary = document.getElementById('contentWarningsSummary');
+    const sharedWarnings = document.getElementById('sharedWarnings');
+    const sharedWarningsStatus = document.getElementById('sharedWarningsStatus');
+    const sharedWarningsList = document.getElementById('sharedWarningsList');
+    const shareWarningBtn = document.getElementById('shareWarningBtn');
+    let warningRequest = 0;
     const progressValueInput = document.getElementById('progressValueInput');
     const progressUnitSelect = document.getElementById('progressUnitSelect');
     const progressNoteInput = document.getElementById('progressNoteInput');
@@ -587,14 +610,18 @@
     const logStreakTodayBtn = document.getElementById('logStreakTodayBtn');
     const openGoalsBtn = document.getElementById('openGoalsBtn');
 
-    function loadLocalGoalsState() {
+    function goalsStorageKey(uid) {
+      return uid ? GOALS_STORAGE_KEY + ':' + uid : GOALS_STORAGE_KEY;
+    }
+
+    function loadLocalGoalsState(uid) {
       const year = new Date().getFullYear();
       const fallback = {
         goals: { year, booksTarget: 0, pagesTarget: 0, hoursTarget: 0 },
         streak: { enabled: false, days: [], longest: 0 },
       };
       try {
-        const raw = localStorage.getItem(GOALS_STORAGE_KEY);
+        const raw = localStorage.getItem(goalsStorageKey(uid));
         if (!raw) return fallback;
         const parsed = JSON.parse(raw);
         return {
@@ -610,11 +637,12 @@
       }
     }
 
-    let goalsState = loadLocalGoalsState();
+    let goalsUid = null;
+    let goalsState = loadLocalGoalsState(goalsUid);
 
     function saveLocalGoalsState() {
       try {
-        localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(goalsState));
+        localStorage.setItem(goalsStorageKey(goalsUid), JSON.stringify(goalsState));
       } catch {}
     }
 
@@ -670,7 +698,7 @@
       for (const read of allReads) {
         const statusKey = normalizeShelfStatus(read.readingStatus);
         const ed = read.edition;
-        const finishedThisYear = isFinished(read) && read.finishedOn?.startsWith(yearPrefix);
+        const finishedThisYear = isFinished(read) && readMonth(read).startsWith(yearPrefix);
         const rereadsThisYear = (read.rereadDates || []).filter((d) => d.startsWith(yearPrefix)).length;
         const completions = (finishedThisYear ? 1 : 0) + rereadsThisYear;
 
@@ -681,7 +709,7 @@
           } else if (ed?.totalPages) {
             pages += ed.totalPages * completions;
           }
-        } else if (statusKey === 'currently_reading' && read.progressLogs?.length) {
+        } else if ((statusKey === 'currently_reading' || statusKey === 'dnf') && read.progressLogs?.length) {
           const latest = read.progressLogs[0];
           const logYear = window.WrapUp.localDay(latest.timestamp).slice(0, 4);
           if (logYear === String(year)) {
@@ -986,15 +1014,6 @@
 
         const actions = document.createElement('div');
         actions.className = 'cw-item-actions';
-        const voteBtn = document.createElement('button');
-        voteBtn.type = 'button';
-        voteBtn.className = 'btn btn-secondary btn-sm';
-        voteBtn.textContent = `▲ ${cw.votes}`;
-        voteBtn.title = 'Upvote content warning';
-        voteBtn.addEventListener('click', () => {
-          pendingContentWarnings[idx] = { ...cw, votes: cw.votes + 1 };
-          renderContentWarnings();
-        });
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'btn btn-ghost btn-sm';
@@ -1004,7 +1023,7 @@
           pendingContentWarnings.splice(idx, 1);
           renderContentWarnings();
         });
-        actions.append(voteBtn, delBtn);
+        actions.append(delBtn);
         li.append(main, actions);
         return li;
       }));
@@ -1017,10 +1036,7 @@
       const existingIdx = pendingContentWarnings.findIndex(
         (w) => w.label.toLowerCase() === label.toLowerCase() && w.severity === severity
       );
-      if (existingIdx >= 0) {
-        const cur = pendingContentWarnings[existingIdx];
-        pendingContentWarnings[existingIdx] = { ...cur, votes: cur.votes + 1 };
-      } else {
+      if (existingIdx < 0) {
         pendingContentWarnings.push({
           bookId: editingRead?.id || '',
           label,
@@ -1031,6 +1047,134 @@
       if (cwLabelInput) cwLabelInput.value = '';
       renderContentWarnings();
     }
+
+    function normalizeWarningText(value) {
+      return String(value || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    async function warningKey(value) {
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+      return hex(new Uint8Array(hash));
+    }
+
+    function warningBookIdentity(read) {
+      const title = normalizeWarningText(read?.title);
+      const author = normalizeWarningText(read?.author || read?.authors?.[0]);
+      if (title && author) return JSON.stringify([title, author]);
+      const isbn = read?.isbn || read?.edition?.isbn;
+      return isbn ? 'isbn:' + isbn : '';
+    }
+
+    function sharedWarningError(error) {
+      return error?.code === 'permission-denied'
+        ? 'Community warnings are unavailable. The updated Firestore rules must be published.'
+        : 'Could not reach community warnings. Try again when online.';
+    }
+
+    async function loadSharedWarnings(announcement = '') {
+      const request = ++warningRequest;
+      const account = window.WrapUp.account;
+      const uid = account?.getUser()?.uid;
+      const identity = warningBookIdentity(editingRead);
+      shareWarningBtn.disabled = !uid || !identity;
+      sharedWarningsList.replaceChildren();
+      if (!identity || !uid) {
+        sharedWarningsStatus.textContent = !identity
+          ? 'Save this book with a title and author or ISBN to see community warnings.'
+          : 'Sign in to see community warnings.';
+        return;
+      }
+      sharedWarningsStatus.textContent = 'Loading community warnings…';
+      const isCurrent = () => request === warningRequest && detailsDialog.open && account.getUser()?.uid === uid;
+      try {
+        const bookKey = await warningKey(identity);
+        const warnings = await account.listSharedWarnings(bookKey);
+        if (!isCurrent()) return;
+        const usable = warnings.filter((item) => validateContentWarning(item) && /^[a-f0-9]{64}$/.test(item.id));
+        sharedWarningsStatus.textContent = announcement || (usable.length ? '' : 'No community warnings for this book yet.');
+        sharedWarningsList.replaceChildren(...usable.map((item) => {
+          const warning = validateContentWarning(item, editingRead.id);
+          const row = document.createElement('li');
+          row.className = 'cw-item';
+          const label = document.createElement('span');
+          label.textContent = `${warning.label} · ${warning.severity}${getMatchedAvoidWarnings({ contentWarnings: [warning] }).length
+            ? ' · Matches a topic you avoid' : ''}`;
+          const vote = document.createElement('button');
+          vote.type = 'button';
+          vote.className = 'btn btn-secondary btn-sm';
+          vote.textContent = `Upvote · ${warning.votes}`;
+          vote.setAttribute('aria-label', `Upvote ${warning.label} (${warning.votes})`);
+          vote.addEventListener('click', async () => {
+            if (!isCurrent()) return;
+            vote.disabled = true;
+            try {
+              const voted = await account.voteForSharedWarning(bookKey, item.id);
+              if (isCurrent()) await loadSharedWarnings(voted ? 'Vote saved.' : 'You already voted for this warning.');
+            } catch (error) {
+              if (isCurrent()) sharedWarningsStatus.textContent = sharedWarningError(error);
+            } finally {
+              vote.disabled = false;
+            }
+          });
+          const keep = document.createElement('button');
+          keep.type = 'button';
+          keep.className = 'btn btn-ghost btn-sm';
+          keep.textContent = 'Add to Book';
+          keep.setAttribute('aria-label', `Add ${warning.label} to this book`);
+          const alreadyAdded = () => pendingContentWarnings.some((existing) =>
+            normalizeWarningText(existing.label) === normalizeWarningText(warning.label) && existing.severity === warning.severity);
+          keep.disabled = alreadyAdded();
+          keep.addEventListener('click', () => {
+            if (!isCurrent()) return;
+            if (!alreadyAdded()) pendingContentWarnings.push(warning);
+            keep.disabled = true;
+            renderContentWarnings();
+            sharedWarningsStatus.textContent = 'Warning added. Choose Save Details to keep it with this book.';
+          });
+          const actions = document.createElement('div');
+          actions.className = 'cw-item-actions';
+          actions.append(vote, keep);
+          row.append(label, actions);
+          return row;
+        }));
+      } catch (error) {
+        if (isCurrent()) sharedWarningsStatus.textContent = sharedWarningError(error);
+      }
+    }
+
+    sharedWarnings.addEventListener('toggle', () => { if (sharedWarnings.open && detailsDialog.open) loadSharedWarnings(); });
+    document.getElementById('refreshSharedWarnings').addEventListener('click', () => loadSharedWarnings());
+    shareWarningBtn.addEventListener('click', async () => {
+      const account = window.WrapUp.account;
+      const uid = account?.getUser()?.uid;
+      const read = editingRead;
+      const identity = warningBookIdentity(read);
+      const label = cwLabelInput.value.trim();
+      const severity = cwSeveritySelect.value;
+      if (!uid || !identity) return;
+      if (!label || !validWarningSeverities.includes(severity)) {
+        sharedWarningsStatus.textContent = 'Enter a warning label and choose its severity.';
+        cwLabelInput.focus();
+        return;
+      }
+      const isCurrent = () => detailsDialog.open && editingRead?.id === read.id && account.getUser()?.uid === uid;
+      shareWarningBtn.disabled = true;
+      try {
+        const [bookKey, id] = await Promise.all([
+          warningKey(identity), warningKey(JSON.stringify([normalizeWarningText(label), severity])),
+        ]);
+        if (!isCurrent()) return;
+        const voted = await account.voteForSharedWarning(bookKey, id, { label, severity });
+        if (isCurrent()) {
+          cwLabelInput.value = '';
+          await loadSharedWarnings(voted ? 'Warning shared. Your vote was counted.' : 'You already voted for this warning.');
+        }
+      } catch (error) {
+        if (isCurrent()) sharedWarningsStatus.textContent = sharedWarningError(error);
+      } finally {
+        if (isCurrent()) shareWarningBtn.disabled = false;
+      }
+    });
 
     function getMatchedAvoidWarnings(read) {
       if (!read?.contentWarnings?.length) return [];
@@ -1120,9 +1264,17 @@
     function addProgressLogFromInputs() {
       const rawVal = progressValueInput?.value;
       if (rawVal === '' || rawVal == null) return;
-      const value = Math.max(0, Math.min(50000, Math.round(Number(rawVal))));
-      if (!Number.isFinite(value)) return;
       const unit = validProgressUnits.includes(progressUnitSelect?.value) ? progressUnitSelect.value : 'page';
+      const value = Number(rawVal);
+      const max = unit === 'percent' ? 100 : unit === 'minutes'
+        ? Number(detailsForm.elements.totalAudioMinutes?.value) || 50000
+        : Number(detailsForm.elements.totalPages?.value) || 20000;
+      if (!inRange(value, max)) {
+        progressValueInput.setCustomValidity(`Enter a whole number from 0 to ${max}.`);
+        progressValueInput.reportValidity();
+        return;
+      }
+      progressValueInput.setCustomValidity('');
       const note = (progressNoteInput?.value || '').trim().slice(0, 1000);
       const quote = (progressQuoteInput?.value || '').trim().slice(0, 1000);
       const now = Date.now();
@@ -1142,7 +1294,14 @@
     }
 
     function openReadDetails(read, defaultStatus = 'read') {
+      detailsRevision++;
+      lookupRevision++;
+      lookupIsbnBtn.disabled = false;
       editingRead = read;
+      warningRequest++;
+      sharedWarnings.open = false;
+      sharedWarningsStatus.textContent = '';
+      sharedWarningsList.replaceChildren();
       pendingDetailsCover = '';
       detailsForm.reset();
       if (detailsCoverInput) detailsCoverInput.value = '';
@@ -1201,6 +1360,7 @@
       pendingProgressLogs = (read?.progressLogs || []).map((pl) => ({ ...pl }));
       if (cwLabelInput) cwLabelInput.value = '';
       if (progressValueInput) progressValueInput.value = '';
+      progressValueInput?.setCustomValidity('');
       if (progressNoteInput) progressNoteInput.value = '';
       if (progressQuoteInput) progressQuoteInput.value = '';
       if (progressUnitSelect) progressUnitSelect.value = ed?.format === 'audiobook' ? 'minutes' : 'page';
@@ -1259,11 +1419,10 @@
       }
       const filterCount = Number(readStatus.value !== 'finished') + Number(starsFilter.value !== '') + Number(spiceFilter.value !== '');
       filters.querySelector('summary').textContent = filterCount ? `Filters (${filterCount})` : 'Filters';
-      const syncLabel = window.WrapUp.account?.getUser() ? 'Synced to account' : 'Saved on this device';
       resultsStatus.textContent = !reads.length
         ? 'Your library is empty. Download a wrap-up to save its reads here.'
         : visible.length
-          ? `${visible.length} ${visible.length === 1 ? 'read' : 'reads'} · ${syncLabel}`
+          ? `${visible.length} ${visible.length === 1 ? 'read' : 'reads'} · Saved on this device`
           : 'No matching reads.';
       grid.replaceChildren(...visible.map((read) => {
         const card = document.createElement('article');
@@ -1438,8 +1597,10 @@
       detailsCoverInput.addEventListener('change', () => {
         const file = detailsCoverInput.files[0];
         if (!file || !file.type.startsWith('image/')) return;
+        const revision = detailsRevision;
         const reader = new FileReader();
         reader.onload = () => {
+          if (!detailsDialog.open || revision !== detailsRevision) return;
           pendingDetailsCover = String(reader.result || '');
           if (detailsCoverName) detailsCoverName.textContent = file.name;
         };
@@ -1491,6 +1652,8 @@
         if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Enter a title, author, or ISBN to search.';
         return;
       }
+      const revision = ++lookupRevision;
+      const isCurrent = () => detailsDialog.open && revision === lookupRevision;
       if (lookupIsbnBtn) lookupIsbnBtn.disabled = true;
       if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Searching books…';
       if (detailsBookResults) {
@@ -1499,6 +1662,7 @@
       }
       try {
         const results = await window.WrapUp.searchBookCatalog(raw);
+        if (!isCurrent()) return;
         if (!results.length) {
           if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'No matching books found. You can enter details manually.';
           return;
@@ -1534,9 +1698,9 @@
           }));
         }
       } catch {
-        if (detailsIsbnStatus) detailsIsbnStatus.textContent = 'Could not reach book lookup services right now.';
+        if (isCurrent() && detailsIsbnStatus) detailsIsbnStatus.textContent = 'Could not reach book lookup services right now.';
       } finally {
-        if (lookupIsbnBtn) lookupIsbnBtn.disabled = false;
+        if (isCurrent() && lookupIsbnBtn) lookupIsbnBtn.disabled = false;
       }
     }
 
@@ -1555,6 +1719,9 @@
         addProgressLogFromInputs();
         recordStreakDay();
       });
+    }
+    for (const control of [progressValueInput, progressUnitSelect, detailsForm.elements.totalPages, detailsForm.elements.totalAudioMinutes]) {
+      control?.addEventListener('input', () => progressValueInput?.setCustomValidity(''));
     }
     if (openGoalsBtn && goalsDialog) {
       openGoalsBtn.addEventListener('click', () => {
@@ -1611,6 +1778,7 @@
     document.getElementById('closeReadDetailsBtn').addEventListener('click', () => detailsDialog.close());
     detailsForm.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (savingDetails) return;
       const readId = editingRead?.id;
       const form = new FormData(detailsForm);
       const title = String(form.get('title')).trim();
@@ -1630,10 +1798,15 @@
         readingStatus,
       };
       const uid = window.WrapUp.account?.getUser?.()?.uid;
-      if (uid) fields.userId = uid;
+      if (uid && !editingRead?.userId) fields.userId = uid;
       fields.dnfReason = String(form.get('dnfReason') || '').trim();
       for (const key of ['author', 'startedOn', 'finishedOn', 'series', 'notes', 'description', 'review']) {
         fields[key] = String(form.get(key) || '').trim();
+      }
+      if (['to_read', 'currently_reading'].includes(readingStatus)) fields.finishedOn = '';
+      if (fields.startedOn && fields.finishedOn && fields.startedOn > fields.finishedOn) {
+        detailsStatus.textContent = 'The end date must be on or after the start date.';
+        return;
       }
       const authors = fields.author ? fields.author.split(',').map((a) => a.trim()).filter(Boolean) : [];
       if (authors.length) fields.authors = authors;
@@ -1645,9 +1818,9 @@
         fields[key] = Math.max(0, Math.min(999, Math.round(Number(form.get(key)) || 0)));
       }
       if (readingStatus === 'dnf') {
-        const stopVal = Math.max(0, Math.min(20000, Math.round(Number(form.get('dnfStopValue')) || 0)));
-        fields.dnfStopValue = stopVal;
         fields.dnfStopUnit = form.get('dnfStopUnit') === 'page' ? 'page' : 'percent';
+        fields.dnfStopValue = Math.max(0, Math.min(fields.dnfStopUnit === 'page' ? 20000 : 100,
+          Math.round(Number(form.get('dnfStopValue')) || 0)));
       } else {
         fields.dnfStopValue = 0;
       }
@@ -1685,9 +1858,14 @@
         };
         fields.editionId = editionId;
         fields.edition = activeEdition;
-        const existingEditions = (editingRead?.editions || []).filter((e) => e && e.format !== fmt);
-        fields.editions = [activeEdition, ...existingEditions];
+        const existingEditions = (editingRead?.editions || []).filter((edition) => {
+          const id = edition.id || (edition.isbn ? `${edition.format}-${edition.isbn}` : edition.format);
+          return id !== editionId;
+        });
+        fields.editions = [activeEdition, ...existingEditions].slice(0, 10);
       }
+      savingDetails = true;
+      if (saveReadDetailsBtn) saveReadDetailsBtn.disabled = true;
       try {
         let savedRecord = null;
         await transact('readwrite', (store) => {
@@ -1739,6 +1917,9 @@
         await refreshShelf();
       } catch {
         detailsStatus.textContent = 'Could not save book details.';
+      } finally {
+        savingDetails = false;
+        if (saveReadDetailsBtn) saveReadDetailsBtn.disabled = false;
       }
     });
     importButton.addEventListener('click', () => importInput.click());
@@ -1755,7 +1936,7 @@
           status.textContent = 'Choose a valid Monthly Reads backup. Nothing was imported.';
           return;
         }
-        const { added, skipped, rereadsAdded } = await mergeBackup(backup);
+        const { added, skipped, rereadsAdded, progressAdded } = await mergeBackup(backup);
         if (added || rereadsAdded) {
           const allReads = await transact('readonly', (store) => store.getAll());
           window.WrapUp.account?.syncReads(allReads);
@@ -1765,7 +1946,8 @@
         await Promise.all([refreshShelf(), onTemplatesChanged()]);
         status.textContent = added + (added === 1 ? ' item imported. ' : ' items imported. ')
           + skipped + (skipped === 1 ? ' duplicate skipped.' : ' duplicates skipped.')
-          + (rereadsAdded ? ` ${rereadsAdded} ${rereadsAdded === 1 ? 'reread' : 'rereads'} restored.` : '');
+          + (rereadsAdded ? ` ${rereadsAdded} ${rereadsAdded === 1 ? 'reread' : 'rereads'} restored.` : '')
+          + (progressAdded ? ` ${progressAdded} progress ${progressAdded === 1 ? 'entry' : 'entries'} restored.` : '');
       } catch {
         status.textContent = 'Could not import your library. Check that browser storage is available.';
       } finally {
@@ -1821,6 +2003,7 @@
       const file = csvInput.files[0];
       csvInput.value = '';
       if (!file) return;
+      const uid = window.WrapUp.account?.getUser()?.uid;
       csvButton.disabled = true;
       try {
         let history;
@@ -1851,7 +2034,7 @@
                 duplicates++;
                 continue;
               }
-              const read = { id: hex(crypto.getRandomValues(new Uint8Array(32))), ...book };
+              const read = { id: hex(crypto.getRandomValues(new Uint8Array(32))), ...book, ...(uid ? { userId: uid } : {}) };
               store.add(read);
               authors.add(author);
               titles.set(title, authors);
@@ -1919,11 +2102,11 @@
       }
     });
 
-    async function mergeCloudReads(cloudReads) {
+    async function mergeCloudReads(cloudReads, uid, isCurrent) {
       const validCloud = [];
       for (const raw of cloudReads || []) {
         try {
-          validCloud.push(validateRead(raw));
+          if (!raw.userId || raw.userId === uid) validCloud.push({ ...validateRead(raw), userId: uid });
         } catch {
           // Skip malformed cloud entries without disrupting valid books.
         }
@@ -1936,12 +2119,14 @@
       await transact('readwrite', (store) => {
         const request = store.getAll();
         request.onsuccess = () => {
+          if (!isCurrent()) return;
           const localMap = new Map(request.result.map((entry) => [entry.id, entry]));
           const cloudIds = new Set();
 
           for (const remote of validCloud) {
             cloudIds.add(remote.id);
             const local = localMap.get(remote.id);
+            if (local?.userId && local.userId !== uid) continue;
             if (!local) {
               store.put(remote);
               importedCount++;
@@ -1949,28 +2134,25 @@
             }
             const localTime = local.updatedAt || local.savedAt || 0;
             const remoteTime = remote.updatedAt || remote.savedAt || 0;
-            const mergedRereads = uniqueDates([...(local.rereadDates || []), ...(remote.rereadDates || [])]);
-            const rereadChanged = mergedRereads.length > (local.rereadDates?.length || 0);
-            const cloudMissingRereads = mergedRereads.length > (remote.rereadDates?.length || 0);
-
-            if (remoteTime > localTime || rereadChanged) {
-              const base = remoteTime >= localTime ? remote : local;
+            if (remoteTime > localTime) {
               const merged = {
-                ...base,
-                image: base.image || local.image || remote.image || '',
-                ...(mergedRereads.length ? { rereadDates: mergedRereads } : {}),
-                updatedAt: Math.max(localTime, remoteTime),
+                ...remote,
+                image: remote.image || local.image,
               };
               store.put(merged);
               updatedCount++;
-              if (localTime > remoteTime || cloudMissingRereads) toUpload.push(merged);
-            } else if (localTime > remoteTime || cloudMissingRereads) {
-              toUpload.push(mergedRereads.length ? { ...local, rereadDates: mergedRereads } : local);
+            } else if (localTime > remoteTime) {
+              toUpload.push({ ...local, userId: uid });
             }
+            if (!local.userId && remoteTime <= localTime) store.put({ ...local, userId: uid });
           }
 
           for (const local of request.result) {
-            if (!cloudIds.has(local.id)) toUpload.push(local);
+            if (!cloudIds.has(local.id) && (!local.userId || local.userId === uid)) {
+              const owned = { ...local, userId: uid };
+              if (!local.userId) store.put(owned);
+              toUpload.push(owned);
+            }
           }
         };
       });
@@ -1982,6 +2164,12 @@
     }
 
     window.addEventListener('monthly-reads-account-changed', () => {
+      const uid = window.WrapUp.account?.getUser()?.uid || null;
+      if (uid !== goalsUid) {
+        goalsUid = uid;
+        goalsState = loadLocalGoalsState(uid);
+        renderGoalsBanner();
+      }
       if (reads.length) render();
     });
     window.addEventListener('monthly-reads-profile-changed', (ev) => {
@@ -2005,6 +2193,7 @@
     window.WrapUp.bindCommunity?.();
 
     return async function saveDownloadedWrapUp({ dataUrl, items, ...details }) {
+      const uid = window.WrapUp.account?.getUser()?.uid;
       const [records, image] = await Promise.all([
         Promise.all(items.map(makeRecord)),
         fetch(dataUrl).then((response) => response.blob()),
@@ -2020,10 +2209,15 @@
             const merged = {
               ...previous,
               ...record,
+              ...(previous?.userId || uid ? { userId: previous?.userId || uid } : {}),
               title: previous?.title || record.title,
               author: previous?.author || record.author,
               image: previous?.coverConfirmed ? previous.image : record.image,
-              finishedOn: previous?.finishedOn || (previous?.dateUnknown ? '' : window.WrapUp.localDay(previous?.savedAt ?? record.savedAt)),
+              ...(previous?.edition ? {
+                edition: previous.edition, editionId: previous.editionId, editions: previous.editions,
+              } : {}),
+              finishedOn: previous?.finishedOn || (previous?.dateUnknown || (previous && !isFinished(previous))
+                ? '' : window.WrapUp.localDay(previous?.savedAt ?? record.savedAt)),
               updatedAt: now,
             };
             readStore.put(merged);

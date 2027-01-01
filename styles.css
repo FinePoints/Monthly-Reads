@@ -1901,6 +1901,15 @@ body:has(.install-banner:not([hidden])) .app-update {
   flex-shrink: 0;
 }
 
+#sharedWarningsList .cw-item {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+#sharedWarningsList .cw-item-actions {
+  flex-wrap: wrap;
+}
+
 .cw-card-alert {
   color: #fca5a5;
   font-weight: 600;

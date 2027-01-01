@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="ef0f79f62901bbb5" />
+  <meta name="monthly-reads-version" content="7c0d2c97485576c5" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Monthly Reads" />
   <link rel="icon" href="assets/favicon.ico?v=daef704d2e3ec3a4" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2c4aaf51bcd63fab" sizes="180x180" />
-  <link rel="manifest" href="manifest.webmanifest?v=9bab7a0357ec6e88" />
+  <link rel="manifest" href="manifest.webmanifest?v=9b44afc937dca287" />
   <title>Monthly Reads — Reading Template Filler</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=3547e7acbfa729a8" />
+  <link rel="stylesheet" href="styles.css?v=3218d3a3e90f99f0" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -414,6 +414,7 @@
         </section>
 
         <section class="library-view" id="libraryCommunity" aria-label="Social and community" hidden>
+          <p class="muted-hint">Groups, challenges, follows, and giveaways are saved on this device.</p>
           <div class="pill-row community-subtabs">
             <button type="button" class="pill active" data-community-view="buddy" aria-pressed="true">Buddy Reads</button>
             <button type="button" class="pill" data-community-view="clubs" aria-pressed="false">Book Clubs</button>
@@ -439,7 +440,7 @@
     </form>
   </dialog>
 
-  <dialog id="isbnScannerDialog" class="app-dialog" aria-labelledby="isbnScannerHeading" aria-describedby="isbnScannerHelp" data-decoder-src="js/zxing-0-21-3.js?v=7dd594458d36c404">
+  <dialog id="isbnScannerDialog" class="app-dialog" aria-labelledby="isbnScannerHeading" aria-describedby="isbnScannerHelp" data-decoder-src="js/zxing-0-21-3.js?v=e3576cb1bbb520ce">
     <div class="project-form">
       <h2 id="isbnScannerHeading" class="library-heading">Scan a Book ISBN</h2>
       <p id="isbnScannerHelp" class="muted-hint">Point your camera at the main barcode on the back of the book. Keep all the bars in view.</p>
@@ -671,6 +672,18 @@
               <button type="button" id="addCwBtn" class="btn btn-secondary btn-sm">+ Add</button>
             </div>
             <ul id="cwList" class="cw-list"></ul>
+            <details id="sharedWarnings" class="book-meta-details">
+              <summary>Community Warnings</summary>
+              <div class="project-form book-meta-body">
+                <p class="muted-hint">Signed-in readers can share warning labels and vote once per warning. Use the label and severity above to share a warning.</p>
+                <div class="library-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" id="refreshSharedWarnings">Refresh</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="shareWarningBtn">Share Warning</button>
+                </div>
+                <p id="sharedWarningsStatus" class="muted-hint" role="status"></p>
+                <ul id="sharedWarningsList" class="cw-list"></ul>
+              </div>
+            </details>
           </div>
         </details>
 
@@ -949,20 +962,20 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script defer src="js/install.js?v=c298352b1655c34f"></script>
-  <script defer src="js/updates.js?v=7f0ab856c9ece1a7"></script>
+  <script defer src="js/install.js?v=c72ece99f1fe5184"></script>
+  <script defer src="js/updates.js?v=e7ace54f185eaf86"></script>
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
-  <script defer src="js/renderer.js?v=d1fb1e9a332c9c79"></script>
-  <script defer src="js/search.js?v=c333cfe1b652b565"></script>
-  <script defer src="js/isbn-scanner.js?v=06d23fa4e00fe9d1"></script>
-  <script defer src="js/reports.js?v=5652fe261e42d982"></script>
-  <script defer src="js/reading-import.js?v=0e881bac262e374f"></script>
-  <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
+  <script defer src="js/renderer.js?v=015ceb3397c94b03"></script>
+  <script defer src="js/search.js?v=d087203e24328dd7"></script>
+  <script defer src="js/isbn-scanner.js?v=41d18052938020d2"></script>
+  <script defer src="js/reports.js?v=e2c95ccaa211f87f"></script>
+  <script defer src="js/reading-import.js?v=19a63384b9df7066"></script>
+  <script defer src="js/cover-finder.js?v=5601f64f9b484cc0"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
-  <script defer src="js/account.js?v=b4da1449a6fc9b50"></script>
-  <script defer src="js/community.js?v=2961d49669e4bca0"></script>
-  <script defer src="js/library.js?v=7c7bdfbc1beb66d0"></script>
-  <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
-  <script defer src="js/app.js?v=eca9a366a843f2a3"></script>
+  <script defer src="js/account.js?v=2ccb9c9164fc70fd"></script>
+  <script defer src="js/community.js?v=32fbcadbd133a45a"></script>
+  <script defer src="js/library.js?v=beb1c9240f42dc3e"></script>
+  <script defer src="js/projects.js?v=19974c396aec2343"></script>
+  <script defer src="js/app.js?v=a018d6a4c1788810"></script>
 </body>
 </html>

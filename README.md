@@ -27,3 +27,11 @@ The app checks for a fresh copy of the HTML when opened and hourly while active.
 When it finds a different release, select **Update available · Reload**. Visitors
 still running a release from before the update checker was added may need to
 open the site once with a fresh query string such as `?release=<commit>`.
+
+## Community warnings
+
+Publish the repository's `firestore.rules` to the app's Firebase project before
+releasing the Community Warnings controls. In Book Details, save the book with a
+title and author or an ISBN, then open **Content Warnings → Community Warnings**
+while signed in. Shared warning records hold the warning label, severity, and
+vote count. Personal warnings and journal entries stay in the reading library.
