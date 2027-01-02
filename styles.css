@@ -3074,3 +3074,203 @@ body:has(.install-banner:not([hidden])) .app-update {
   #tab-covers .pill-row { gap: 5px; }
   #tab-covers .pill { padding-inline: 9px; }
 }
+
+/* Full-Screen Canvas-First Editor & Slide-Over Slot Drawer */
+.topbar {
+  position: relative;
+}
+
+.hamburger-btn {
+  font-size: 18px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px 9px;
+  line-height: 1;
+}
+
+.hamburger-menu {
+  position: fixed;
+  top: 60px;
+  left: 14px;
+  min-width: 230px;
+  max-width: calc(100vw - 28px);
+  z-index: 90;
+}
+
+.menu-divider {
+  border: none;
+  border-top: 1px solid var(--border-strong);
+  margin: 4px 6px;
+}
+
+/* Devote the entire workspace to the canvas stage */
+.workspace {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-columns: none !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: calc(100dvh - 64px);
+  overflow: hidden;
+  position: relative;
+}
+
+.stage {
+  flex: 1 1 auto !important;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 14px 20px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.canvas-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.canvas-wrapper {
+  height: 100%;
+  max-height: 100%;
+  max-width: 100%;
+}
+
+.canvas-mode-banner {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.canvas-mode-banner[hidden] {
+  display: none !important;
+}
+
+/* Drawer backdrop & slide-over / bottom-sheet panel */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 3, 6, 0.62);
+  backdrop-filter: blur(3px);
+  z-index: 70;
+}
+
+.drawer-backdrop[hidden] {
+  display: none !important;
+}
+
+.editor-drawer {
+  position: fixed !important;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  width: min(420px, 94vw);
+  max-height: 100dvh;
+  z-index: 80;
+  background: var(--panel);
+  border-left: 1px solid var(--border-strong);
+  border-right: none !important;
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.editor-drawer[hidden] {
+  display: none !important;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 8px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.drawer-title {
+  font-family: var(--display-font);
+  font-size: 17px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drawer-slot-bar {
+  margin: 0 0 14px !important;
+  padding: 8px 10px !important;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  html, body {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .workspace {
+    height: calc(100dvh - 52px);
+  }
+
+  .hamburger-menu {
+    top: 50px;
+    left: 10px;
+  }
+
+  .stage {
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .stage-hint {
+    display: block !important;
+    font-size: 11px;
+    margin: 6px 0 0;
+  }
+
+  /* On mobile, the slot/tools drawer slides up cleanly as a bottom sheet */
+  .editor-drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100% !important;
+    max-height: 84dvh;
+    border-left: none;
+    border-top: 1px solid var(--border-strong);
+    border-radius: 18px 18px 0 0 !important;
+    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.7);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .library-mode body,
+  body.library-mode {
+    overflow: auto;
+  }
+
+  body.library-mode .workspace {
+    height: auto;
+    overflow: visible;
+  }
+}

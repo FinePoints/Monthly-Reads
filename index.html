@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="monthly-reads-version" content="1477006689d6d645" />
+  <meta name="monthly-reads-version" content="7885247c72cf504f" />
   <meta name="theme-color" content="#11070c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Monthly Reads" />
   <link rel="icon" href="assets/favicon.ico?v=daef704d2e3ec3a4" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2c4aaf51bcd63fab" sizes="180x180" />
-  <link rel="manifest" href="manifest.webmanifest?v=9b44afc937dca287" />
+  <link rel="manifest" href="manifest.webmanifest?v=9bab7a0357ec6e88" />
   <title>Monthly Reads — Reading Template Filler</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,7 +18,7 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=334cf8b4bd9c51bd" />
+  <link rel="stylesheet" href="styles.css?v=4162a52c9a1cf4e7" />
 </head>
 <body>
   <aside class="install-banner" id="installBanner" aria-label="Install Monthly Reads" hidden>
@@ -28,6 +28,7 @@
   </aside>
   <header class="topbar">
     <div class="brand">
+      <button type="button" id="hamburgerMenuBtn" class="btn btn-secondary btn-icon hamburger-btn" aria-label="Open menu" aria-expanded="false" aria-controls="moreMenu">☰</button>
       <img class="brand-icon" src="assets/app-icon-192.png?v=f834eaccedc9113a" alt="" />
       <div>
         <h1>Monthly Reads</h1>
@@ -38,32 +39,39 @@
     <button type="button" class="btn btn-secondary" id="backToEditorBtn" hidden>← Back to Editor</button>
     <div class="topbar-actions">
       <button type="button" id="accountBtn" class="btn btn-secondary account-btn" aria-haspopup="dialog">Sign In</button>
-      <button type="button" id="topUploadTemplateBtn" class="btn btn-secondary desktop-only">Use Your Own Template</button>
-      <button type="button" id="clearAllBtn" class="btn btn-ghost desktop-only">Clear Covers</button>
-      <button type="button" id="saveTemplateBtn" class="btn btn-secondary desktop-only">Save Template</button>
       <div class="export-group">
         <button type="button" id="openDownloadBtn" class="btn btn-primary" aria-haspopup="dialog">Download</button>
       </div>
-      <div class="more-menu-wrap mobile-only">
-        <button type="button" id="moreMenuBtn" class="btn btn-secondary btn-icon" aria-label="More actions" aria-expanded="false">⋯</button>
-        <div id="moreMenu" class="more-menu" hidden>
-          <button type="button" id="mobileAccountMenuBtn">Sign In / Create Account</button>
-          <button type="button" data-menu-action="install-help" id="appleInstallMenuBtn" hidden>Install on iPhone or iPad</button>
-          <button type="button" data-menu-action="upload-template">Use Your Own Template</button>
-          <button type="button" data-menu-action="save-template">Save Template</button>
-          <button type="button" data-menu-action="clear-all" class="danger">Clear All Covers</button>
-        </div>
-      </div>
+      <!-- Hidden legacy action triggers kept for compatibility -->
+      <button type="button" id="topUploadTemplateBtn" hidden>Use Your Own Template</button>
+      <button type="button" id="clearAllBtn" hidden>Clear Covers</button>
+      <button type="button" id="saveTemplateBtn" hidden>Save Template</button>
+    </div>
+
+    <!-- Hamburger Dropdown Menu -->
+    <div id="moreMenu" class="more-menu hamburger-menu" hidden>
+      <button type="button" data-menu-action="open-library">📚 Reading Library</button>
+      <button type="button" data-menu-action="open-template">🖼 Template &amp; Slots</button>
+      <button type="button" data-menu-action="open-drafts">📝 Drafts</button>
+      <button type="button" data-menu-action="open-covers">🔍 Search &amp; Upload Covers</button>
+      <hr class="menu-divider" />
+      <button type="button" id="mobileAccountMenuBtn">👤 Sign In / Account</button>
+      <button type="button" data-menu-action="upload-template">Use Your Own Template</button>
+      <button type="button" data-menu-action="save-template">Save Template</button>
+      <button type="button" data-menu-action="install-help" id="appleInstallMenuBtn" hidden>Install on iPhone or iPad</button>
+      <button type="button" data-menu-action="clear-all" class="danger">Clear All Covers</button>
     </div>
   </header>
 
   <main class="workspace" id="workspace">
-    <!-- Left Sidebar (Desktop) / Docked Bottom Sheet (Mobile) -->
-    <aside class="sidebar" id="editorSheet">
-      <div class="sheet-header mobile-only">
-        <button type="button" id="sheetToggleBtn" class="sheet-handle-btn" aria-label="Expand or collapse editor panel">
-          <span class="sheet-handle"></span>
-        </button>
+    <!-- Backdrop for Drawer -->
+    <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+
+    <!-- Slide-over / Bottom-sheet Editor Drawer (opens when clicking a slot or from Hamburger menu) -->
+    <aside class="sidebar editor-drawer" id="editorSheet" aria-label="Editor tools" hidden>
+      <div class="drawer-header">
+        <strong id="drawerTitle" class="drawer-title">Add Cover</strong>
+        <button type="button" id="closeDrawerBtn" class="btn btn-ghost btn-icon" aria-label="Close panel">✕</button>
       </div>
       <nav class="tabs" role="tablist">
         <button type="button" class="tab-btn active" data-tab="covers">Covers</button>
@@ -74,6 +82,37 @@
 
       <!-- TAB 1: COVERS -->
       <section id="tab-covers" class="tab-panel active">
+        <div class="slot-inspector drawer-slot-bar" id="slotInspector" hidden>
+          <span id="slotInspectorTitle" class="inspector-title">Slot 1</span>
+          <div class="inspector-actions">
+            <button type="button" id="uploadSlotBtn" class="btn btn-secondary btn-sm">
+              Upload
+            </button>
+            <button type="button" id="swapSlotBtn" class="btn btn-secondary btn-sm" title="Tap another slot to swap positions">
+              Swap
+            </button>
+            <select id="slotRatingSelect" class="rating-select" title="Star rating for this slot">
+              <option value="0">★ Rate</option>
+              <option value="5">5 ★</option>
+              <option value="4.5">4.5 ★</option>
+              <option value="4">4 ★</option>
+              <option value="3.5">3.5 ★</option>
+              <option value="3">3 ★</option>
+              <option value="2.5">2.5 ★</option>
+              <option value="2">2 ★</option>
+              <option value="1">1 ★</option>
+            </select>
+            <select id="slotSpiceSelect" class="rating-select" aria-label="Spice rating">
+              <option value="0">🌶 Spice</option>
+              <option value="1">🌶 1 · Just a tease</option>
+              <option value="2">🌶 2 · Getting warm</option>
+              <option value="3">🌶 3 · Door wide open</option>
+              <option value="4">🌶 4 · Do not disturb</option>
+              <option value="5">🌶 5 · Absolutely filthy</option>
+            </select>
+            <button type="button" id="clearSlotBtn" class="btn btn-ghost btn-sm" title="Remove cover">✕</button>
+          </div>
+        </div>
         <div class="panel-group">
           <label class="group-label" for="searchInput">Find a cover</label>
           <div class="pill-row">
@@ -251,38 +290,11 @@
       </section>
     </aside>
 
-    <!-- Center Stage -->
+    <!-- Full-Screen Editor Stage -->
     <section class="stage">
-      <div class="slot-inspector" id="slotInspector" hidden>
-        <span id="slotInspectorTitle" class="inspector-title">Slot 1</span>
-        <div class="inspector-actions">
-          <button type="button" id="uploadSlotBtn" class="btn btn-secondary btn-sm">
-            Upload
-          </button>
-          <button type="button" id="swapSlotBtn" class="btn btn-secondary btn-sm" title="Tap another slot to swap positions">
-            Swap
-          </button>
-          <select id="slotRatingSelect" class="rating-select" title="Star rating for this slot">
-            <option value="0">★ Rate</option>
-            <option value="5">5 ★</option>
-            <option value="4.5">4.5 ★</option>
-            <option value="4">4 ★</option>
-            <option value="3.5">3.5 ★</option>
-            <option value="3">3 ★</option>
-            <option value="2.5">2.5 ★</option>
-            <option value="2">2 ★</option>
-            <option value="1">1 ★</option>
-          </select>
-          <select id="slotSpiceSelect" class="rating-select" aria-label="Spice rating">
-            <option value="0">🌶 Spice</option>
-            <option value="1">🌶 1 · Just a tease</option>
-            <option value="2">🌶 2 · Getting warm</option>
-            <option value="3">🌶 3 · Door wide open</option>
-            <option value="4">🌶 4 · Do not disturb</option>
-            <option value="5">🌶 5 · Absolutely filthy</option>
-          </select>
-          <button type="button" id="clearSlotBtn" class="btn btn-ghost btn-sm" title="Remove cover">✕</button>
-        </div>
+      <div id="canvasModeBanner" class="canvas-mode-banner" hidden>
+        <span id="canvasModeText"></span>
+        <button type="button" id="canvasModeDoneBtn" class="btn btn-primary btn-sm">Done</button>
       </div>
 
       <div class="canvas-stage">
@@ -310,7 +322,7 @@
         </div>
       </div>
       <p class="stage-hint" id="stageHint" hidden>
-        Tip: Click any slot to select it • Drag covers between slots to reorder • Use "Adjust Slots" to nudge or resize
+        Tap any slot to search, scan an ISBN, or upload a cover • Open ☰ for Library, Drafts &amp; Template settings
       </p>
     </section>
     <section id="tab-library" class="tab-panel library-screen" aria-labelledby="libraryHeading">
@@ -489,7 +501,7 @@
     </form>
   </dialog>
 
-  <dialog id="isbnScannerDialog" class="app-dialog" aria-labelledby="isbnScannerHeading" aria-describedby="isbnScannerHelp" data-decoder-src="js/zxing-0-21-3.js?v=e3576cb1bbb520ce">
+  <dialog id="isbnScannerDialog" class="app-dialog" aria-labelledby="isbnScannerHeading" aria-describedby="isbnScannerHelp" data-decoder-src="js/zxing-0-21-3.js?v=7dd594458d36c404">
     <div class="project-form">
       <h2 id="isbnScannerHeading" class="library-heading">Scan a Book ISBN</h2>
       <p id="isbnScannerHelp" class="muted-hint">Point your camera at the main barcode on the back of the book. Keep all the bars in view.</p>
@@ -1031,21 +1043,21 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script defer src="js/install.js?v=c72ece99f1fe5184"></script>
-  <script defer src="js/updates.js?v=e7ace54f185eaf86"></script>
+  <script defer src="js/install.js?v=c298352b1655c34f"></script>
+  <script defer src="js/updates.js?v=7f0ab856c9ece1a7"></script>
   <script defer src="js/detector.js?v=e8aea44fb6e9b190"></script>
-  <script defer src="js/renderer.js?v=015ceb3397c94b03"></script>
-  <script defer src="js/search.js?v=d087203e24328dd7"></script>
-  <script defer src="js/isbn-scanner.js?v=8c35b903531a82fd"></script>
-  <script defer src="js/reports.js?v=e2c95ccaa211f87f"></script>
-  <script defer src="js/reading-import.js?v=19a63384b9df7066"></script>
-  <script defer src="js/cover-finder.js?v=5601f64f9b484cc0"></script>
+  <script defer src="js/renderer.js?v=d1fb1e9a332c9c79"></script>
+  <script defer src="js/search.js?v=c333cfe1b652b565"></script>
+  <script defer src="js/isbn-scanner.js?v=c4ddf4f43c8fca90"></script>
+  <script defer src="js/reports.js?v=5652fe261e42d982"></script>
+  <script defer src="js/reading-import.js?v=0e881bac262e374f"></script>
+  <script defer src="js/cover-finder.js?v=f4202ef35923c885"></script>
   <script defer src="js/firebase-config.js?v=5630c503a3f6400b"></script>
-  <script defer src="js/account.js?v=e076012a0ed8e8d8"></script>
-  <script defer src="js/shared-groups.js?v=b8288a69425749d8"></script>
-  <script defer src="js/community.js?v=98fbf2b61ca4c87d"></script>
-  <script defer src="js/library.js?v=fc80c8cbe99609bb"></script>
-  <script defer src="js/projects.js?v=19974c396aec2343"></script>
-  <script defer src="js/app.js?v=a018d6a4c1788810"></script>
+  <script defer src="js/account.js?v=2e85214880f7c37a"></script>
+  <script defer src="js/shared-groups.js?v=c1b2d2ec1286c2f1"></script>
+  <script defer src="js/community.js?v=7405ee61c13dd398"></script>
+  <script defer src="js/library.js?v=c49eddd048dcfac7"></script>
+  <script defer src="js/projects.js?v=6f5b39878ccb952e"></script>
+  <script defer src="js/app.js?v=8aea38d76d7e5d3c"></script>
 </body>
 </html>

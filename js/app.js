@@ -39,6 +39,54 @@
   const stageHint = document.getElementById('stageHint');
   const slotOverlay = document.getElementById('slotOverlay');
   const toastEl = document.getElementById('toast');
+  const editorSheet = document.getElementById('editorSheet');
+  const drawerBackdrop = document.getElementById('drawerBackdrop');
+  const drawerTitle = document.getElementById('drawerTitle');
+  const canvasModeBanner = document.getElementById('canvasModeBanner');
+  const canvasModeText = document.getElementById('canvasModeText');
+
+  function updateDrawerTitle(tab) {
+    if (!drawerTitle) return;
+    if (tab === 'template') drawerTitle.textContent = 'Template & Slots';
+    else if (tab === 'drafts') drawerTitle.textContent = 'Drafts';
+    else {
+      const item = state.items[selectedSlot];
+      drawerTitle.textContent = item && item.title
+        ? `Slot ${selectedSlot + 1} · ${item.title}`
+        : `Slot ${selectedSlot + 1} · Add Cover`;
+    }
+  }
+
+  function openDrawer(tab = 'covers') {
+    if (!editorSheet) return;
+    if (tab === 'library') {
+      closeDrawer();
+      activateWorkspaceTab('library');
+      return;
+    }
+    activateWorkspaceTab(tab);
+    updateDrawerTitle(tab);
+    editorSheet.hidden = false;
+    if (drawerBackdrop) drawerBackdrop.hidden = false;
+  }
+
+  function closeDrawer() {
+    if (editorSheet) editorSheet.hidden = true;
+    if (drawerBackdrop) drawerBackdrop.hidden = true;
+  }
+
+  function syncCanvasModeBanner() {
+    if (!canvasModeBanner || !canvasModeText) return;
+    if (swapSourceSlot !== null) {
+      canvasModeText.textContent = `Tap any other slot to swap with Slot ${swapSourceSlot + 1}`;
+      canvasModeBanner.hidden = false;
+    } else if (adjustSlotsMode && state.customTemplate) {
+      canvasModeText.textContent = 'Adjusting slots — drag to move or resize';
+      canvasModeBanner.hidden = false;
+    } else {
+      canvasModeBanner.hidden = true;
+    }
+  }
 
   function showToast(msg, duration = 2600) {
     toastEl.textContent = msg;
@@ -136,6 +184,8 @@
     }
 
     updateCustomTemplateUI();
+    syncCanvasModeBanner();
+    updateDrawerTitle(lastEditorTab);
     if (persist) saveDraft();
   }
 
@@ -262,6 +312,7 @@
         }
         selectedSlot = slot.index;
         render();
+        openDrawer('covers');
       });
 
       div.addEventListener('dragstart', (e) => {
@@ -685,7 +736,11 @@
               genres: item.genres,
               format: item.format,
             } : { author: '' });
-            if (added && isCurrent()) status.textContent = `Added “${item.title}”. Next slot: ${selectedSlot + 1}.`;
+            if (added && isCurrent()) {
+              status.textContent = `Added “${item.title}”. Next slot: ${selectedSlot + 1}.`;
+              showToast(`Added “${item.title}”`);
+              closeDrawer();
+            }
           } finally {
             card.disabled = false;
           }
@@ -783,9 +838,11 @@
     });
 
     if (library) {
+      closeDrawer();
       document.getElementById('libraryHeading').focus({ preventScroll: true });
     } else {
       lastEditorTab = tab;
+      updateDrawerTitle(tab);
       requestAnimationFrame(syncOverlayBounds);
     }
   }
@@ -915,6 +972,7 @@
     document.getElementById('adjustSlotsBtn').addEventListener('click', () => {
       adjustSlotsMode = !adjustSlotsMode;
       swapSourceSlot = null;
+      if (adjustSlotsMode) closeDrawer();
       render();
     });
 
@@ -1172,46 +1230,58 @@
         swapSourceSlot = null;
       } else {
         swapSourceSlot = selectedSlot;
+        closeDrawer();
         showToast(`Tap any other slot to swap with Slot ${selectedSlot + 1}`);
       }
       updateSlotInspector();
+      syncCanvasModeBanner();
     });
 
-    // Mobile overflow menu
-    const moreMenuBtn = document.getElementById('moreMenuBtn');
+    // Drawer close controls & canvas mode Done button
+    document.getElementById('closeDrawerBtn')?.addEventListener('click', closeDrawer);
+    drawerBackdrop?.addEventListener('click', closeDrawer);
+    document.getElementById('canvasModeDoneBtn')?.addEventListener('click', () => {
+      swapSourceSlot = null;
+      adjustSlotsMode = false;
+      render();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && editorSheet && !editorSheet.hidden) {
+        closeDrawer();
+      }
+    });
+
+    // Hamburger menu (all screen sizes)
+    const hamburgerMenuBtn = document.getElementById('hamburgerMenuBtn');
     const moreMenu = document.getElementById('moreMenu');
-    if (moreMenuBtn && moreMenu) {
-      moreMenuBtn.addEventListener('click', (e) => {
+    if (hamburgerMenuBtn && moreMenu) {
+      hamburgerMenuBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         const isOpen = !moreMenu.hidden;
         moreMenu.hidden = isOpen;
-        moreMenuBtn.setAttribute('aria-expanded', String(!isOpen));
+        hamburgerMenuBtn.setAttribute('aria-expanded', String(!isOpen));
       });
       document.addEventListener('click', () => {
         if (!moreMenu.hidden) {
           moreMenu.hidden = true;
-          moreMenuBtn.setAttribute('aria-expanded', 'false');
+          hamburgerMenuBtn.setAttribute('aria-expanded', 'false');
         }
       });
       moreMenu.querySelectorAll('[data-menu-action]').forEach((btn) => {
         btn.addEventListener('click', () => {
           moreMenu.hidden = true;
-          moreMenuBtn.setAttribute('aria-expanded', 'false');
+          hamburgerMenuBtn.setAttribute('aria-expanded', 'false');
           const action = btn.dataset.menuAction;
-          if (action === 'upload-template') triggerTemplateUpload();
+          if (action === 'open-library') {
+            closeDrawer();
+            document.querySelector('[data-tab="library"]')?.click();
+          } else if (action === 'open-template') openDrawer('template');
+          else if (action === 'open-drafts') openDrawer('drafts');
+          else if (action === 'open-covers') openDrawer('covers');
+          else if (action === 'upload-template') triggerTemplateUpload();
           else if (action === 'save-template') document.getElementById('saveTemplateBtn').click();
           else if (action === 'clear-all') document.getElementById('clearAllBtn').click();
         });
-      });
-    }
-
-    // Mobile sheet expand/collapse
-    const sheetToggleBtn = document.getElementById('sheetToggleBtn');
-    const workspaceEl = document.getElementById('workspace');
-    if (sheetToggleBtn && workspaceEl) {
-      sheetToggleBtn.addEventListener('click', () => {
-        workspaceEl.classList.toggle('sheet-expanded');
-        setTimeout(syncOverlayBounds, 250);
       });
     }
 
